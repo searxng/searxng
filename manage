@@ -52,8 +52,7 @@ PYOBJECTS="searx"
 PY_SETUP_EXTRAS='[test]'
 GECKODRIVER_VERSION="v0.37.1"
 # SPHINXOPTS=
-BLACK_OPTIONS=("--target-version" "py311" "--line-length" "120" "--skip-string-normalization")
-BLACK_TARGETS=("--exclude" "(searx/static|searx/languages.py)" "--include" 'searxng.msg|\.pyi?$' "searx" "searxng_extra" "tests")
+BLACK_OPTIONS=("--config" "./black.toml")
 
 YAMLLINT_FILES=()
 while IFS= read -r line; do
@@ -260,8 +259,8 @@ pyenv.uninstall() {
 }
 
 format.python() {
-    build_msg TEST "[format.python] black ${BLACK_TARGETS[*]}"
-    pyenv.cmd black "${BLACK_OPTIONS[@]}" "${BLACK_TARGETS[@]}"
+    build_msg TEST "[format.python] black"
+    pyenv.cmd black "${BLACK_OPTIONS[@]}" .
     dump_return $?
 }
 

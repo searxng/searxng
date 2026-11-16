@@ -81,8 +81,8 @@ test.pyright_modified() {
 }
 
 test.black() {
-    build_msg TEST "[black] $BLACK_TARGETS"
-    pyenv.cmd black --check --diff "${BLACK_OPTIONS[@]}" "${BLACK_TARGETS[@]}"
+    build_msg TEST "[black]"
+    pyenv.cmd black --check --diff "${BLACK_OPTIONS[@]}" .
     dump_return $?
 }
 
