@@ -12,6 +12,7 @@ import atexit
 import asyncio
 import ipaddress
 from itertools import cycle
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from curl_cffi import CurlHttpVersion
 from curl_cffi.requests.exceptions import (
@@ -43,6 +44,17 @@ PROXY_PATTERN_MAPPING = {
 }
 
 ADDRESS_MAPPING = {'ipv4': '0.0.0.0', 'ipv6': '::'}
+
+
+def _redact_api_key(url: str) -> str:
+    """Redact API key query values in a URL before logging it."""
+    url = str(url)
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if not any(key.lower() == 'api_key' for key, _ in query):
+        return url
+    redacted_query = [(key, 'REDACTED' if key.lower() == 'api_key' else value) for key, value in query]
+    return urlunsplit(parts._replace(query=urlencode(redacted_query)))
 
 
 @t.final
@@ -174,7 +186,7 @@ class Network:
         content_type = response.headers.get("Content-Type")
         content_type = f' ({content_type})' if content_type else ''
         method = request.method if request else "?"
-        url = request.url if request else response.url
+        url = _redact_api_key(request.url if request else response.url)
         self._logger.debug(f'HTTP Request: {method} {url} "{response_line}"{content_type}')
 
     @staticmethod
@@ -253,7 +265,7 @@ class Network:
                 raise_for_httperror(response)
             except:
                 method = response.request.method if response.request else "?"
-                url = response.request.url if response.request else response.url
+                url = _redact_api_key(response.request.url if response.request else response.url)
                 self._logger.warning(f"HTTP Request failed: {method} {url}")
                 raise
         return response

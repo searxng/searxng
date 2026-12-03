@@ -43,6 +43,9 @@ class Paper(MainResult, kw_only=True):
     content: str = ""
     """An abstract or excerpt from the document."""
 
+    abstract: str = ""
+    """Complete abstract, which is not truncated during result normalization."""
+
     comments: str = ""
     """Free text display in italic below the content."""
 
@@ -77,11 +80,29 @@ class Paper(MainResult, kw_only=True):
     doi: str = ""
     """DOI number (like ``10.1038/d41586-018-07848-2``)."""
 
+    license: str = ""
+    """Name of the publication license, when available."""
+
+    pmid: str = ""
+    """PubMed identifier (like ``36537061``)."""
+
+    pmcid: str = ""
+    """PubMed Central identifier (like ``PMC1234567``)."""
+
+    media_urls: list[str] = []
+    """URLs to supplementary files and figures associated with the paper."""
+
     issn: list[str] = []
     """List of ISSN numbers like ``1476-4687``"""
 
     isbn: list[str] = []
     """List of ISBN numbers like ``9780201896831``"""
+
+    txt_url: str = ""
+    """URL to the full article, the plain-text version"""
+
+    xml_url: str = ""
+    """URL to the full article, the XML version"""
 
     pdf_url: str = ""
     """URL to the full article, the PDF version"""
@@ -90,6 +111,8 @@ class Paper(MainResult, kw_only=True):
     """URL to full article, HTML version"""
 
     def __post_init__(self):
+        if not self.content:
+            self.content = self.abstract
         super().__post_init__()
         if self.date_of_publication is None and self.publishedDate is not None:
             self.date_of_publication = DateTime(self.publishedDate)

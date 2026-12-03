@@ -52,7 +52,7 @@ paging = True
 search_url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 article_url = "https://europepmc.org/article/"
 
-page_size = 20
+page_size = 50
 
 CACHE: EngineCache
 """Cache for storing the pagination cursor."""
@@ -100,30 +100,37 @@ def response(resp: "SXNG_Response") -> EngineResults:
     all_results = json_resp.get("resultList", {}).get("result", [])
 
     for item in all_results:
-        source = item.get("source", "")
-        identifier = item.get("id", "")
-        url = f"{article_url}{source}/{identifier}" if source and identifier else ""
 
-        journal_info: dict[str, t.Any] = item.get("journalInfo", {})
-        journal: dict[str, t.Any] = journal_info.get("journal", {})
+        journal: dict[str, t.Any] = item.get("journalInfo", {}).get("journal", {})
+        issn = journal.get("issn", "")
 
         res.add(
             res.types.Paper(
-                url=url,
+                url=_get_url(item),
                 title=html_to_text(item.get("title", "")),
-                content=html_to_text(item.get("abstractText", "")),
+                abstract=html_to_text(item.get("abstractText", "")),
                 journal=journal.get("title", ""),
-                issn=[journal.get("issn", "")],
+                issn=[issn] if issn else [],
                 authors=_get_authors(item),
                 doi=item.get("doi", ""),
+                license=(item.get("license") or "").upper(),
+                pmid=str(item.get("pmid", "")),
+                pmcid=item.get("pmcid", ""),
                 publishedDate=_get_published_date(item),
                 type=", ".join((item.get("pubTypeList", {})).get("pubType", [])),
                 pdf_url=_get_pdf_url(item),
-                html_url=url,
             )
         )
 
     return res
+
+
+def _get_url(item):
+    """Extract the URL of the article from the item."""
+    source = item.get("source", "")
+    identifier = item.get("id", "")
+    url = f"{article_url}{source}/{identifier}" if source and identifier else ""
+    return url
 
 
 def _get_authors(item: dict[str, t.Any]) -> list:

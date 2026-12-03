@@ -84,6 +84,7 @@ search:
   # formats: [html, csv, json, rss]
   formats:
     - html
+    - json
 
 server:
   # Is overwritten by ${SEARXNG_PORT} and ${SEARXNG_BIND_ADDRESS}
@@ -777,6 +778,7 @@ engines:
   - name: europepmc
     engine: europepmc
     shortcut: epmc
+    timeout: 60
 
   - name: erowid
     engine: xpath
@@ -2064,6 +2066,11 @@ engines:
   - name: pubmed
     engine: pubmed
     shortcut: pub
+
+  - name: pubmed central
+    engine: pubmed_central
+    shortcut: pmc
+    timeout: 10.0
 
   - name: purili
     engine: purili

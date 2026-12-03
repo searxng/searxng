@@ -56,6 +56,24 @@
       <span>{{ _("DOI") }}:</span>
       <span>{{ result_link(doi_resolver + result.doi, result.doi) }}</span>
     </div>
+  {%- endif -%}
+  {%- if result.license %}
+    <div>
+      <span>{{ _("License") }}:</span>
+      <span>{{ result.license }}</span>
+    </div>
+  {%- endif -%}
+  {%- if result.pmid %}
+    <div>
+      <span>{{ _("PMID") }}:</span>
+      <span>{{ result_link('https://pubmed.ncbi.nlm.nih.gov/' + result.pmid, result.pmid) }}</span>
+    </div>
+  {% endif -%}
+  {%- if result.pmcid %}
+    <div>
+      <span>{{ _("PMCID") }}:</span>
+      <span>{{ result_link('https://pmc.ncbi.nlm.nih.gov/articles/' + result.pmcid, result.pmcid) }}</span>
+    </div>
   {% endif -%}
   {%- if result.issn %}
     <div>
@@ -76,7 +94,9 @@
     </div>
   {% endif -%}
 </div>
-{%- if result.content -%}
+{%- if result.abstract -%}
+  <p class="content">{{- result.abstract -}}</p>
+{%- elif result.content -%}
   <p class="content">{{- result.content | safe -}}</p>
 {%- endif -%}
 {%- if result.comments -%}
@@ -88,9 +108,21 @@
 {% endif -%}
 
 <p class="altlink">
+  {%- if result.txt_url -%}{{ result_link(result.txt_url, 'TXT') }}{%- endif -%}
+  {%- if result.xml_url -%}{{ result_link(result.xml_url, 'XML') }}{%- endif -%}
   {%- if result.pdf_url -%}{{ result_link(result.pdf_url, _('PDF')) }}{%- endif -%}
   {%- if result.html_url -%}{{ result_link(result.html_url, _('HTML')) }}{%- endif -%}
   {%- if result.doi %}{{ result_link('https://www.altmetric.com/details/doi/' + result.doi, 'Altmetric') }}{% endif -%}
 </p>
+{%- if result.media_urls %}
+<details>
+  <summary>{{ _('Supplements and figures') }} ({{ result.media_urls | length }})</summary>
+  <ul>
+    {%- for media_url in result.media_urls %}
+    <li>{{ result_link(media_url, media_url.rsplit('/', 1)[-1].split('?', 1)[0]) }}</li>
+    {%- endfor %}
+  </ul>
+</details>
+{%- endif %}
 {{- result_sub_footer(result) -}}
 {{- result_footer(result) }}

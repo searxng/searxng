@@ -94,6 +94,42 @@ class TestNetwork(SearxTestCase):
         self.assertEqual(kwargs_client, {'impersonate': 'chrome99_android', 'curl_options': {1: 'x'}})
         self.assertEqual(kwargs, {'timeout': 1})
 
+    async def test_response_log_redacts_api_key(self):
+        network = Network()
+        request = Mock(
+            method='GET',
+            url='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&api_key=secret&term=cancer',
+        )
+        response = Mock(request=request, http_version=2, status_code=200, reason='OK', headers={})
+
+        with patch.object(network._logger, 'debug') as log_mock:
+            await network.log_response(response)
+
+        message = log_mock.call_args.args[0]
+        self.assertNotIn('secret', message)
+        self.assertIn('api_key=REDACTED', message)
+        self.assertIn('term=cancer', message)
+
+    def test_http_error_log_redacts_api_key(self):
+        network = Network()
+        request = Mock(
+            method='GET',
+            url='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pmc&api_key=secret&term=cancer',
+        )
+        response = Mock(request=request)
+
+        with (
+            patch('searx.network.network.raise_for_httperror', side_effect=RequestException('failed')),
+            patch.object(network._logger, 'warning') as log_mock,
+            self.assertRaises(RequestException),
+        ):
+            network.patch_response(response, True)
+
+        message = log_mock.call_args.args[0]
+        self.assertNotIn('secret', message)
+        self.assertIn('api_key=REDACTED', message)
+        self.assertIn('term=cancer', message)
+
     async def test_get_client(self):
         network = Network(verify=True)
         client1 = await network.get_client()

@@ -74,3 +74,9 @@ class TestEnginesInit(SearxTestCase):
             self.assertEqual(
                 cm.output[0], 'ERROR:searx.engines:The "engine" field is missing for the engine named "engine2"'
             )
+
+    def test_pubmed_engines_load_without_api_key(self):
+        for name, module_name in (("pubmed", "pubmed"), ("pubmed central", "pubmed_central")):
+            with self.subTest(engine=name):
+                engine = engines.load_engine({"engine": module_name, "name": name})
+                self.assertIsNotNone(engine)
