@@ -177,7 +177,7 @@ from searx import locales
 from searx.enginelib import EngineCache
 from searx.enginelib.traits import EngineTraits
 from searx.exceptions import SearxEngineCaptchaException
-from searx.external_bang import EXTERNAL_BANGS, get_node  # type: ignore
+from searx.external_bang import EXTERNAL_BANGS, get_node  # pyright: ignore[reportPrivateLocalImportUsage]
 from searx.result_types import EngineResults
 from searx.utils import (
     ElementType,
@@ -356,6 +356,19 @@ def quote_ddg_bangs(query: str) -> str:
     return " ".join(_q)
 
 
+def resolve_lang_header(ui_lang: str, eng_region: str) -> str:
+    if eng_region != "wt-wt":
+        # try using the same locale being sent to engine
+        loc, lang = eng_region.split("-", maxsplit=1)
+        if lang:
+            # returns a region specific lang w/ non-region lang fallback, heavily weighted
+            # e.g. 'uk-UA,uk;q=0.9' or 'de-DE,de;q=0.9'
+            return f"{lang}-{loc.upper()},{lang};q=0.9"
+    # "wt-wt" paired regions; e.g. gl (Galician), mi (Māori), nn (Norsk Nynorsk)
+    # Specify preferred language as primary with heavy weight, English as secondary low weight
+    return f"{ui_lang};q=0.7,en;q=0.3"
+
+
 def request(query: str, params: "OnlineParams") -> None:
 
     if len(query) >= 500:
@@ -383,6 +396,9 @@ def request(query: str, params: "OnlineParams") -> None:
     headers["Referer"] = "https://html.duckduckgo.com/"
 
     ui_lang = params["searxng_locale"]
+    if len(ui_lang) == 2:
+        headers["Accept-Language"] = resolve_lang_header(ui_lang, eng_region)
+    # Fall back to previous logic if 'Accept-Language' is not already populated
     if not headers.get("Accept-Language"):
         headers["Accept-Language"] = f"{ui_lang},{ui_lang}-{ui_lang.upper()};q=0.7"
 
@@ -429,13 +445,8 @@ def request(query: str, params: "OnlineParams") -> None:
         data["dc"] = offset + 1
         data["s"] = offset
 
-    if eng_region == "wt-wt":
-        # Put empty kl in form data if language/region set to all
-        # data["kl"] = ""
-        data["kl"] = "wt-wt"
-    else:
-        data["kl"] = eng_region
-        params["cookies"]["kl"] = eng_region
+    data["kl"] = eng_region
+    params["cookies"]["kl"] = eng_region
 
     t_range: str = time_range_dict.get(str(params["time_range"]), "")
     if t_range:
