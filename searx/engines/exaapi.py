@@ -35,6 +35,7 @@ The API supports SafeSearch and region-aware results.
 
 import datetime as dt
 import typing as t
+import warnings
 
 from dateutil import parser
 
@@ -47,7 +48,8 @@ if t.TYPE_CHECKING:
     from searx.search.processors import OnlineParams
 
 
-SearchType = t.Literal["fast", "auto", "instant", "deep", "deep-lite", "deep-reasoning"]
+SearchType = t.Literal["auto", "lite", "deep-lite", "deep", "fast", "instant", "deep-reasoning"]
+DEPRECATED_SEARCH_TYPES = ("fast", "instant", "deep-reasoning")
 ContentMode = t.Literal["highlights", "text"]
 
 about = {
@@ -94,6 +96,12 @@ def setup(_: dict[str, t.Any]) -> bool | None:
         raise ValueError("results_per_page must be between 1 and 100")
     if search_type not in t.get_args(SearchType):
         raise ValueError(f"Unsupported search type: {search_type}")
+    if search_type in DEPRECATED_SEARCH_TYPES:
+        warnings.warn(
+            f"Exa search_type '{search_type}' is deprecated",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if content_mode not in t.get_args(ContentMode):
         raise ValueError(f"Unsupported content mode: {content_mode}")
     if content_max_characters < 1:
