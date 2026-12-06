@@ -373,18 +373,16 @@ def request(query: str, params: "OnlineParams") -> None:
     # ============
 
     params["impersonate"] = "firefox"
-    headers = params["headers"]
-
-    headers["Sec-Fetch-Dest"] = "document"
-    headers["Sec-Fetch-Mode"] = "navigate"
-    headers["Sec-Fetch-Site"] = "same-origin"
-    headers["Sec-Fetch-User"] = "?1"
-
-    headers["Referer"] = "https://html.duckduckgo.com/"
-
-    ui_lang = params["searxng_locale"]
-    if not headers.get("Accept-Language"):
-        headers["Accept-Language"] = f"{ui_lang},{ui_lang}-{ui_lang.upper()};q=0.7"
+    params["headers"].update(
+        {
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-User": "?1",
+            "Referer": ddg_url,
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+    )
 
     # DDG search form (POST data)
     # ===========================
@@ -441,9 +439,6 @@ def request(query: str, params: "OnlineParams") -> None:
     if t_range:
         data["df"] = t_range
         params["cookies"]["df"] = t_range
-
-    params["headers"]["Content-Type"] = "application/x-www-form-urlencoded"
-    params["headers"]["Referer"] = ddg_url
 
     logger.debug("param headers: %s", params["headers"])
     logger.debug("param data: %s", params["data"])
