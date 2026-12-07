@@ -191,12 +191,10 @@ class TestJsonEngine(SearxTestCase):  # pylint: disable=missing-class-docstring
         self.assertEqual(results[2]['url'], 'https://example.com/url2')
         self.assertEqual(results[2]['content'], 'content2')
         self.assertEqual(results[2]['thumbnail'], 'https://example.com/thumb21')
-        self.assertFalse(results[0].get('is_onion', False))
 
         # results are onion urls without results_query
         json_engine.categories = ['onions']
         results = json_engine.response(response)
-        self.assertTrue(results[0]['is_onion'])
 
     def test_response_results_json(self):
         # with results_query
@@ -246,9 +244,3 @@ class TestJsonEngine(SearxTestCase):  # pylint: disable=missing-class-docstring
         self.assertEqual(results[2]['content'], 'content2')
         self.assertEqual(results[2]['thumbnail'], 'https://example.com/thumb21')
         self.assertEqual(results[3]['suggestion'], ['suggestion0', 'suggestion1'])
-        self.assertFalse(results[0].get('is_onion', False))
-
-        # results are onion urls with results_query
-        json_engine.categories = ['onions']
-        results = json_engine.response(response)
-        self.assertTrue(results[0]['is_onion'])

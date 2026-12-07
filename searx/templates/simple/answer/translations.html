@@ -39,8 +39,8 @@
   </dl>
 </details>
 
-{%- if answer.url -%}
-<a href="{{ answer.url }}" class="answer-url"
+{%- if answer.urltype -%}
+<a href="{{ answer.urltype | string }}" class="answer-url"
    {%- if results_on_new_tab %}
    target="_blank" rel="noopener noreferrer"
    {%- else -%}

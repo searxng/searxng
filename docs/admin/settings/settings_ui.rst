@@ -13,7 +13,7 @@
      default_locale: ""
      query_in_title: false
      center_alignment: false
-     cache_url: https://web.archive.org/web/
+     archive_url: "https://web.archive.org/web/{url}"
      default_theme: simple
      theme_args:
        simple_style: auto
@@ -36,14 +36,11 @@
   side of the screen.  This setting only affects the *desktop layout*
   (:origin:`min-width: @tablet <client/simple/src/less/definitions.less>`)
 
-.. cache_url:
+.. archive_url:
 
-``cache_url`` : ``https://web.archive.org/web/``
-  URL prefix of the internet archive or cache, don't forget trailing slash (if
-  needed).  The default is https://web.archive.org/web/ alternatives are:
-
-  - https://webcache.googleusercontent.com/search?q=cache:
-  - https://archive.today/
+``archive_url`` : ``https://web.archive.org/web/{url}``
+  Internet archive (aka Wayback, aka Cache), use placeholder ``{url}`` for the
+  archived URL.  Set an empty string to disable the archive links.
 
 ``default_theme`` :
   Name of the theme you want to use by default on your SearXNG instance.

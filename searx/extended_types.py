@@ -28,7 +28,8 @@ import typing
 from urllib.parse import urlsplit
 
 import flask
-from curl_cffi.requests import Response as CurlResponse
+import curl_cffi
+
 from lxml import html
 
 if typing.TYPE_CHECKING:
@@ -90,7 +91,7 @@ class SXNG_URL(str):
         return urlsplit(self).path
 
 
-class SXNG_Response(CurlResponse):
+class SXNG_Response(curl_cffi.Response):
     """SearXNG extends :py:obj:`curl_cffi.requests.Response` with properties from
     *this* class (type cast of the curl_cffi response).
 
@@ -110,7 +111,7 @@ class SXNG_Response(CurlResponse):
         return SXNG_URL(self._url)
 
     @url.setter
-    def url(self, value: str) -> None:
+    def url(self, value: str) -> None:  # pyright: ignore[reportPropertyTypeMismatch]
         self._url = str(value or "")
 
     def html(self) -> html.HtmlElement:
