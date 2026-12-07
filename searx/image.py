@@ -22,7 +22,7 @@ log = logger.getChild("image_proxy")
 proxy = flask.Blueprint("image", __name__)
 """Blueprint for the /image endpoint."""
 
-ImageSubtype = t.Literal["gif", "png", "jpeg", "pjpeg", "webp", "tiff", "bmp"]
+ImageSubtype = t.Literal["gif", "png", "jpeg", "pjpeg", "webp", "tiff", "bmp", "svg+xml"]
 IMAGE_SUBTYPES: tuple[ImageSubtype, ...] = t.get_args(ImageSubtype)
 
 MAX_STREAM_LENGTH: int = 5 * 1024 * 1024  # 5MB
@@ -34,7 +34,7 @@ class ImageURL(URLType):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        if _ := self.parse_url().scheme not in ("http", "https"):
+        if _ := self.parse_url().scheme not in ("http", "https", "data"):
             log.warning("can't proxy url of scheme %s (%s)", _, self.url[:50])
 
     def __str__(self) -> str:
