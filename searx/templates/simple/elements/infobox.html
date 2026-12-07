@@ -1,6 +1,6 @@
 <aside class="infobox" aria-label="{{ infobox.infobox }}">
   <h2 class="title"><bdi>{{ infobox.infobox }}</bdi></h2>
-  {%- if infobox.img_src -%}<img src="{{ image_proxify(infobox.img_src) }}" title="{{ infobox.infobox|striptags }}" alt="{{ infobox.infobox|striptags }}">{%- endif -%}
+  {%- if infobox.img_src -%}<img src="{{ infobox.img_src | string }}" title="{{ infobox.infobox|striptags }}" alt="{{ infobox.infobox|striptags }}">{%- endif -%}
   <p><bdi>{{ infobox.content | safe }}</bdi></p>
   {%- if infobox.attributes -%}
     <div class="attributes">
@@ -8,7 +8,7 @@
         <dl>
           <dt><bdi>{{ attribute.label }} :</bdi></dt>
           {%- if attribute.image -%}
-            <dd><img src="{{ image_proxify(attribute.image.src) }}" alt="{{ attribute.image.alt }}"></dd>
+            <dd><img src="{{ attribute.image.src | string }}" alt="{{ attribute.image.alt }}"></dd>
           {%- else -%}
             <dd><bdi>{{ attribute.value }}</bdi></dd>
           {%- endif -%}
@@ -20,7 +20,7 @@
     <div class="urls">
       <ul>
         {%- for url in infobox.urls -%}
-          <li class="url"><bdi><a href="{{ url.url }}" {%- if results_on_new_tab -%}target="_blank" rel="noopener noreferrer"{%- else -%}rel="noreferrer"{%- endif -%}>{{ url.title }}</a></bdi></li>
+          <li class="url"><bdi><a href="{{ url | string }}" {%- if results_on_new_tab -%}target="_blank" rel="noopener noreferrer"{%- else -%}rel="noreferrer"{%- endif -%}>{{ url.title }}</a></bdi></li>
         {%- endfor -%}
       </ul>
     </div>

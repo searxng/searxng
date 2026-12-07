@@ -109,12 +109,12 @@ class ResultContainer:
                 result = LegacyResult(result)  # for backward compatibility, will be romeved one day
                 result.normalize_result_fields()
 
-                if "suggestion" in result:
+                if result.suggestion:
                     if self.on_result(result):
                         self.suggestions.add(result["suggestion"])
                     continue
 
-                if "answer" in result:
+                if result.get("answer"):
                     if self.on_result(result):
                         warnings.warn(
                             f"answer results from engine {result.engine}"
@@ -124,17 +124,17 @@ class ResultContainer:
                         self.answers.add(result)  # type: ignore
                     continue
 
-                if "correction" in result:
+                if result.get("correction"):
                     if self.on_result(result):
                         self.corrections.add(result["correction"])
                     continue
 
-                if "infobox" in result:
+                if result.get("infobox"):
                     if self.on_result(result):
                         self._merge_infobox(result)
                     continue
 
-                if "engine_data" in result:
+                if result.get("engine_data"):
                     if self.on_result(result):
                         if result.engine:
                             self.engine_data[result.engine][result["key"]] = result["engine_data"]
@@ -188,7 +188,7 @@ class ResultContainer:
         for result in self.main_results_map.values():
             result.score = calculate_score(result, result.priority)
             for eng_name in result.engines:
-                counter_add(result.score, 'engine', eng_name, 'score')
+                counter_add(int(result.score), 'engine', eng_name, 'score')
 
     def get_ordered_results(self) -> list[MainResult | LegacyResult]:
         """Returns a sorted list of results to be displayed in the main result
@@ -352,7 +352,6 @@ def merge_two_main_results(origin: MainResult | LegacyResult, other: MainResult 
     origin.engines.add(other.engine or "")
 
     # use https, ftps, .. if possible
-    if origin.parsed_url and not origin.parsed_url.scheme.endswith("s"):
-        if other.parsed_url and other.parsed_url.scheme.endswith("s"):
-            origin.parsed_url = origin.parsed_url._replace(scheme=other.parsed_url.scheme)
-            origin.url = origin.parsed_url.geturl()
+    if origin.urltype and not origin.urltype.parse_url().scheme.endswith("s"):
+        if other.urltype and other.urltype.parse_url().scheme.endswith("s"):
+            origin.urltype.set_url(other.urltype.url)

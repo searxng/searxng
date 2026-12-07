@@ -10,7 +10,7 @@
     <tbody>
       <tr>
         <td rowspan="4">
-          {%- if data.url %}<img class="symbol" src="{{ data.url }}" title="{{ data.summary }}">{% endif -%}
+          {%- if data.url %}<img class="symbol" src="{{ data.url | string }}" title="{{ data.summary }}">{% endif -%}
         </td>
       </tr>
       <tr>
@@ -52,8 +52,8 @@
   </div>
 </details>
 
-{%- if answer.url -%}
-    <a href="{{ answer.url }}" class="answer-url"
+{%- if answer.urltype -%}
+    <a href="{{ answer.urltype | string }}" class="answer-url"
         {%- if results_on_new_tab %}target="_blank" rel="noopener noreferrer"{%- else -%}rel="noreferrer"{%- endif -%}>
         {{ answer.service }}
     </a>

@@ -26,6 +26,7 @@ __all__ = ["Paper"]
 
 import typing as t
 
+from searx.urltype import URLType
 from searx.weather import DateTime
 from ._base import MainResult
 
@@ -83,13 +84,18 @@ class Paper(MainResult, kw_only=True):
     isbn: list[str] = []
     """List of ISBN numbers like ``9780201896831``"""
 
-    pdf_url: str = ""
+    pdf_url: str | URLType = ""
     """URL to the full article, the PDF version"""
 
-    html_url: str = ""
+    html_url: str | URLType = ""
     """URL to full article, HTML version"""
 
     def __post_init__(self):
         super().__post_init__()
+
         if self.date_of_publication is None and self.publishedDate is not None:
             self.date_of_publication = DateTime(self.publishedDate)
+        if self.pdf_url and not isinstance(self.pdf_url, URLType):
+            self.pdf_url = URLType(url=str(self.pdf_url))
+        if self.html_url and not isinstance(self.html_url, URLType):
+            self.html_url = URLType(url=str(self.html_url))

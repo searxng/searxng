@@ -14,13 +14,13 @@
   {%- if result["category"] %} category-{{ result["category"] }}
   {%- endif -%}"
 >
-  <a {{ _target(results_on_new_tab) }} href="{{ result.img_src }}">
+  <a {{ _target(results_on_new_tab) }} href="{{ result.img_src | string}}">
     <img class="image_thumbnail" {{ _target(results_on_new_tab) }}
       src="
       {%- if result.thumbnail_src -%}
-      {{ image_proxify(result.thumbnail_src) }}
+      {{- result.thumbnail_src | string -}}
       {%- else -%}
-      {{ image_proxify(result.img_src) }}
+      {{- result.img_src | string -}}
       {%- endif -%}
       "
       alt="{{ result.title | striptags }}" loading="lazy" width="200" height="200"
@@ -30,15 +30,15 @@
       <span class="image_resolution">{{ result.resolution }}</span>
     {%- endif -%}
     <span class="title">{{ result.title | striptags }}</span>
-    <span class="source">{{- result.parsed_url.netloc -}}</span>
+    <span class="source">{{- result.urltype.parse_url().netloc -}}</span>
   </a>
   <div class="detail swipe-horizontal">
     <a class="result-detail-close" href="#">{{ icon("close") }}</a>
     <a class="result-detail-previous" href="#">{{ icon("navigate-left") }}</a>
     <a class="result-detail-next" href="#">{{ icon("navigate-right") }}</a>
-    <a class="result-images-source" {{ _target(results_on_new_tab) }} href="{{ result.img_src }}">
+    <a class="result-images-source" {{ _target(results_on_new_tab) }} href="{{ result.img_src | string }}">
       <img src=""
-        data-src="{{ image_proxify(result.img_src) }}"
+        data-src="{{ result.img_src | string }}"
         alt="{{ result.title | striptags }}">
     </a>
     <div class="result-images-labels">
@@ -53,16 +53,16 @@
       <p class="result-resolution">{{ _label(_("Resolution"), result.resolution) }}</p>
       <p class="result-format">
         <span>{{ _("Image formats") }}:</span>
-        {{- "" -}}<a {{ _target(results_on_new_tab) }} href="{{ result.img_src }}">{{- result.img_format or _("original format") -}}</a>
+        {{- "" -}}<a {{ _target(results_on_new_tab) }} href="{{ result.img_src | string }}">{{- result.img_format or _("original format") -}}</a>
         {%- for ref in result.formats -%}
-          &nbsp;| <a {{ _target(results_on_new_tab) }} href="{{ ref.url }}">{{ ref.label }}</a>
+          &nbsp;| <a {{ _target(results_on_new_tab) }} href="{{ ref.url | string }}">{{ ref.label }}</a>
         {%- endfor %}
       </p>
       <p class="result-filesize">{{ _label(_("Filesize"), result.filesize) }}</p>
       <p class="result-source">{{ _label(_("Source"), result.source) }}</p>
       <p class="result-engines">{{ _label(_("Engines"), ", ".join(result.engines)) }}</p>
       <p class="result-url"><span>{{ _("View source") }}:</span>{{- "" -}}
-        <a {{ _target(results_on_new_tab) }} href="{{ result.url }}">{{ result.url }}</a>
+        <a {{ _target(results_on_new_tab) }} href="{{ result.url | string }}">{{ result.url | string }}</a>
       </p>
     </div>
   </div>

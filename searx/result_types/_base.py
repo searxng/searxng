@@ -16,13 +16,14 @@
    :members:
 """
 
+# pyright: reportAny=false
+
 __all__ = ["Result"]
 
 import typing as t
 import types
 
 import re
-import urllib.parse
 import warnings
 import datetime
 
@@ -31,13 +32,49 @@ from collections.abc import Callable
 import msgspec
 
 from searx import logger
+from searx.urltype import URLType
+from searx.image import ImageURL
 
 log = logger.getChild("result_types")
 
 WHITESPACE_REGEX = re.compile('( |\t|\n)+', re.M | re.U)
-MAXIMUM_TITLE_LENGTH_CHARS = 200
-MAXIMUM_CONTENT_LENGTH_CHARS = 1200
+MAXIMUM_TITLE_LEN = 200
+MAXIMUM_CONTENT_LEN = 1200
 UNSET = object()
+
+
+class InfoBoxURLsItem(t.TypedDict):
+    # pylint: disable=missing-class-docstring
+    url: str | URLType
+    title: str
+
+
+InfoBoxURLs = list[InfoBoxURLsItem]
+
+
+class InfoBoxAttributesImage(t.TypedDict):
+    # pylint: disable=missing-class-docstring
+    src: str | ImageURL
+    alt: str
+
+
+class InfoBoxAttributesItem(t.TypedDict):
+    # pylint: disable=missing-class-docstring
+    label: str
+    value: str
+    image: t.NotRequired[InfoBoxAttributesImage]
+
+
+InfoBoxAttributes = list[InfoBoxAttributesItem]
+
+URL_FIELDS: dict[str, type[URLType]] = {
+    "url": URLType,  # MainResult.url, Image.formats[ImageRef].url
+    "iframe_src": URLType,  # MainResult.iframe_src
+    "audio_src": URLType,  # MainResult.audio_src
+    "img_src": ImageURL,  # MainResult.img_src
+    "thumbnail": ImageURL,  # MainResult.thumbnail
+    "thumbnail_src": ImageURL,  # Image.thumbnail_src
+}
 
 
 def _normalize_url_fields(result: "Result | LegacyResult"):
@@ -45,52 +82,30 @@ def _normalize_url_fields(result: "Result | LegacyResult"):
     # As soon we need LegacyResult not any longer, we can move this function to
     # method Result.normalize_result_fields
 
-    if result.url and not result.parsed_url:
-        if not isinstance(result.url, str):
-            log.debug('result: invalid URL: %s', str(result))
-            result.url = ""
-            result.parsed_url = None
-        else:
-            result.parsed_url = urllib.parse.urlparse(result.url)
+    for field_name, cls in URL_FIELDS.items():
+        url_src: str | URLType = getattr(result, field_name, "")
+        if url_src and not isinstance(url_src, cls):
+            url_src = cls(url=str(url_src))
+            setattr(result, field_name, url_src)
 
-    if result.parsed_url:
-        # properly format special characters (e.g. "ä", "ö") in IDN domains
-        # e.g. "xn--strung-xxa.de" becomes "störung.de"
-        if result.parsed_url.netloc.startswith("xn--"):
-            netloc = result.parsed_url.netloc.encode().decode("idna")
-            result.parsed_url = result.parsed_url._replace(netloc=netloc)
-
-        result.parsed_url = result.parsed_url._replace(
-            # if the result has no scheme, use http as default
-            scheme=result.parsed_url.scheme or "http",
-            path=result.parsed_url.path,
-        )
-        result.url = result.parsed_url.geturl()
-
-    if isinstance(result, LegacyResult) and getattr(result, "infobox", None):
+    if isinstance(result, LegacyResult) and result.infobox:
         # As soon we have InfoboxResult, we can move this function to method
         # InfoboxResult.normalize_result_fields
 
-        infobox_urls: list[dict[str, str]] = getattr(result, "urls", [])
-        for item in infobox_urls:
-            _url = item.get("url")
-            if not _url:
-                continue
-            _url = urllib.parse.urlparse(_url)
-            item["url"] = _url._replace(
-                scheme=_url.scheme or "http",
-                # netloc=_url.netloc.replace("www.", ""),
-                path=_url.path,
-            ).geturl()
+        infobox_urls: InfoBoxURLs = getattr(result, "urls", [])
+        infobox_attributes: InfoBoxAttributes = getattr(result, "attributes", [])
 
-        infobox_id: str | None = getattr(result, "id", None)
-        if infobox_id:
-            _url = urllib.parse.urlparse(infobox_id)
-            result.id = _url._replace(
-                scheme=_url.scheme or "http",
-                # netloc=_url.netloc.replace("www.", ""),
-                path=_url.path,
-            ).geturl()
+        for info_url_item in infobox_urls:
+            url_src = info_url_item.get("url")
+            if not isinstance(url_src, URLType):
+                info_url_item["url"] = URLType(url=str(url_src))
+
+        for info_attr_item in infobox_attributes:
+            image: InfoBoxAttributesImage | None = info_attr_item.get("image")
+            if image:
+                url_src = image.get("src")
+                if url_src and not isinstance(url_src, ImageURL):
+                    image["src"] = ImageURL(url=str(url_src))
 
 
 def _normalize_text_field(text: t.Any, field_name: str, max_length: int) -> str:
@@ -120,139 +135,138 @@ def _normalize_text_fields(result: "MainResult | LegacyResult"):
     # implemented correctly. Historically, however, we have always had a type
     # check here.
 
-    result.title = _normalize_text_field(result.title, "title", MAXIMUM_TITLE_LENGTH_CHARS)
-    result.content = _normalize_text_field(result.content, "content", MAXIMUM_CONTENT_LENGTH_CHARS)
+    result.title = _normalize_text_field(result.title, "title", MAXIMUM_TITLE_LEN)
+    result.content = _normalize_text_field(result.content, "content", MAXIMUM_CONTENT_LEN)
 
     if result.content == result.title:
         # avoid duplicate content between the content and title fields
         result.content = ""
 
 
+def _log_filter_urls_exception(msg: str, exc: Exception):
+    tb: types.TracebackType = exc.__traceback__.tb_next.tb_next  # type: ignore
+    log.error(
+        "filter_urls - %s - ignore %s from callback: %s:%s)",
+        msg,
+        repr(exc),
+        tb.tb_frame.f_code.co_filename,
+        tb.tb_lineno,
+    )
+
+
 def _filter_urls(
     result: "Result | LegacyResult", filter_func: "Callable[[Result | LegacyResult, str, str], str | bool]"
 ):
+    """Filter URL fields of a search result item, BTW normalize URLs to
+    :py:obj:`searx.urltype.URLType.`"""
+
     # pylint: disable=too-many-branches, too-many-statements
 
     # As soon we need LegacyResult not any longer, we can move this function to
     # method Result.
 
-    url_fields = ["url", "iframe_src", "audio_src", "img_src", "thumbnail_src", "thumbnail"]
+    url_src: str | URLType
+    new_url: bool | str
 
-    url_src: str
-
-    for field_name in url_fields:
+    for field_name, cls in URL_FIELDS.items():
         url_src = getattr(result, field_name, "")
         if not url_src:
             continue
 
+        if not isinstance(url_src, cls):
+            url_src = cls(url=str(url_src))
+            setattr(result, field_name, url_src)
+
         try:
-            new_url = filter_func(result, field_name, url_src)
+            new_url = filter_func(result, field_name, url_src.url)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             # pylint: disable=no-member
-            _tb: types.TracebackType = exc.__traceback__.tb_next.tb_next  # type: ignore
-            log.error(
-                "filter_urls (field '%s'): ignore %s from callback %s:%s",
-                field_name,
-                repr(exc),
-                _tb.tb_frame.f_code.co_filename,
-                _tb.tb_lineno,
-            )
+            _log_filter_urls_exception(f"field: {field_name}", exc)
             continue
 
-        if isinstance(new_url, bool):
-            if new_url:
-                # log.debug("filter_urls: unchanged field %s URL %s", field_name, field_value)
-                continue
+        if not new_url:
             log.debug("filter_urls: drop field %s URL %s", field_name, url_src)
-            new_url = None
-        else:
+            setattr(result, field_name, "")
+        elif isinstance(new_url, str):
             log.debug("filter_urls: modify field %s URL %s -> %s", field_name, url_src, new_url)
+            url_src.set_url(new_url)
 
-        setattr(result, field_name, new_url)
-        if field_name == "url":
-            # sync parsed_url with new_url
-            if not new_url:
-                result.parsed_url = None
-            elif isinstance(new_url, str):
-                result.parsed_url = urllib.parse.urlparse(new_url)
-
-    # "urls": are from infobox
+    # URLs in the info-box: https://docs.searxng.org/dev/result_types/infobox.html
     #
     # As soon we have InfoboxResult, we can move this function to method
     # InfoboxResult.normalize_result_fields
 
-    infobox_urls: list[dict[str, str]] = getattr(result, "urls", [])
+    old_infobox_urls: InfoBoxURLs = getattr(result, "urls", [])
+    new_infobox_urls: InfoBoxURLs = []
+    old_infobox_attributes: InfoBoxAttributes = getattr(result, "attributes", [])
+    new_infobox_attributes: InfoBoxAttributes = []
 
-    if infobox_urls:
-        # log.debug("filter_urls: infobox_urls .. %s", infobox_urls)
-        new_infobox_urls: list[dict[str, str]] = []
+    # InfoBoxURLs: result.urls[<list>]
 
-        for item in infobox_urls:
-            url_src = item.get("url", "")
-            if not url_src:
-                new_infobox_urls.append(item)
-                continue
+    for info_url_item in old_infobox_urls:
+        url_src = info_url_item.get("url")
+        if not url_src:
+            new_infobox_urls.append(info_url_item)
+            continue
+        url_src = URLType(url=str(url_src)) if not isinstance(url_src, URLType) else url_src
+        info_url_item["url"] = url_src
 
-            new_url = filter_func(result, "infobox_urls", url_src)
-            if isinstance(new_url, bool):
-                if new_url:
-                    new_infobox_urls.append(item)
-                    # log.debug("filter_urls: leave URL in field 'urls' ('infobox_urls') unchanged -> %s", _url)
-                    continue
-                log.debug("filter_urls: remove URL from field 'urls' ('infobox_urls') URL %s", url_src)
-                new_url = None
-            if new_url:
-                log.debug("filter_urls: modify URL from field 'urls' ('infobox_urls') URL %s -> %s", url_src, new_url)
-                item["url"] = new_url
-                new_infobox_urls.append(item)
+        try:
+            new_url = filter_func(result, "infobox_urls", url_src.url)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # pylint: disable=no-member
+            _log_filter_urls_exception(f"infobox_urls item: {info_url_item}", exc)
+            new_url = True
 
+        if not new_url:
+            log.debug("filter_urls: drop infobox.urls[<list>] URL %s", url_src)
+            continue
+
+        if isinstance(new_url, str):
+            log.debug("filter_urls: modify infobox.urls[<list>] URL %s -> %s", url_src, new_url)
+            url_src.set_url(new_url)
+        new_infobox_urls.append(info_url_item)
+
+    if old_infobox_urls:
+        # Infobox: replace field "urls" with the new url list
         setattr(result, "urls", new_infobox_urls)
 
-    # "attributes": are from infobox
-    #
-    # The infobox has additional subsections for attributes, urls and relatedTopics:
+    # InfoBoxAttributes.image: result.attributes[<list>].image[<list>].src
+    image: InfoBoxAttributesImage
 
-    infobox_attributes: list[dict[str, t.Any]] = getattr(result, "attributes", [])
+    for info_attr_item in old_infobox_attributes:
+        image = info_attr_item.get("image", {})  # pyright: ignore[reportAssignmentType]
+        if not image or not image.get("src"):
+            new_infobox_attributes.append(info_attr_item)
+        url_src = image["src"]
+        url_src = ImageURL(url=str(url_src)) if not isinstance(url_src, ImageURL) else url_src
 
-    if infobox_attributes:
-        # log.debug("filter_urls: infobox_attributes .. %s", infobox_attributes)
-        new_infobox_attributes: list[dict[str, str | list[dict[str, str]]]] = []
+        try:
+            new_url = filter_func(result, "infobox_attributes", url_src.url)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            _log_filter_urls_exception(f"infobox_attributes item: {info_attr_item}", exc)
+            new_url = True
 
-        for item in infobox_attributes:
-            image: dict[str, str] = item.get("image", {})
-            url_src = image.get("src", "")
-            if not url_src:
-                new_infobox_attributes.append(item)
-                continue
+        if not new_url:
+            log.debug("filter_urls: drop infobox.attributes[<list>].image[<list>].src URL %s", url_src)
+            continue
 
-            new_url = filter_func(result, "infobox_attributes", url_src)
-            if isinstance(new_url, bool):
-                if new_url:
-                    new_infobox_attributes.append(item)
-                    # log.debug("filter_urls: leave URL in field 'image.src' unchanged -> %s", url_src)
-                    continue
-                log.debug("filter_urls: drop field 'image.src' ('infobox_attributes') URL %s", url_src)
-                new_url = None
+        if isinstance(new_url, str):
+            log.debug("filter_urls: modify infobox.attributes[<list>].image[<list>].src URL %s -> %s", url_src, new_url)
+            url_src.set_url(new_url)
 
-            if new_url:
-                log.debug(
-                    "filter_urls: modify 'image.src' ('infobox_attributes') URL %s -> %s",
-                    url_src,
-                    new_url,
-                )
-                item["image"]["src"] = new_url
-                new_infobox_attributes.append(item)
+        new_infobox_attributes.append(info_attr_item)
 
+    if old_infobox_attributes:
+        # Infobox: replace field "attributes" with the new info-attribut list
         setattr(result, "attributes", new_infobox_attributes)
-
-    result.normalize_result_fields()
 
 
 def _normalize_date_fields(result: "MainResult | LegacyResult"):
 
     if result.publishedDate:  # do not try to get a date from an empty string or a None type
         try:  # test if publishedDate >= 1900 (datetime module bug)
-            result.pubdate = result.publishedDate.strftime('%Y-%m-%d %H:%M:%S%z')
+            _ = result.publishedDate.strftime('%Y-%m-%d %H:%M:%S%z')
         except ValueError:
             result.publishedDate = None
 
@@ -260,7 +274,7 @@ def _normalize_date_fields(result: "MainResult | LegacyResult"):
 class Result(msgspec.Struct, kw_only=True):
     """Base class of all result types :ref:`result types`."""
 
-    url: str | None = None
+    url: URLType | str | None = None
     """A link related to this *result*"""
 
     engine: str | None = ""
@@ -271,24 +285,23 @@ class Result(msgspec.Struct, kw_only=True):
     The field is optional and is initialized from the context if necessary.
     """
 
-    parsed_url: urllib.parse.ParseResult | None = None
-    """:py:obj:`urllib.parse.ParseResult` of :py:obj:`Result.url`.
-
-    The field is optional and is initialized from the context if necessary.
-    """
-
     def normalize_result_fields(self):
-        """Normalize fields ``url`` and ``parse_sql``.
-
-        - If field ``url`` is set and field ``parse_url`` is unset, init
-          ``parse_url`` from field ``url``.  The ``url`` field is initialized
-          with the resulting value in ``parse_url``, if ``url`` and
-          ``parse_url`` are not equal.
-        """
+        """Normalize fields"""
         _normalize_url_fields(self)
 
     def __post_init__(self):
-        pass
+        if self.url and not isinstance(self.url, URLType):
+            self.url = URLType(url=self.url)
+
+    @property
+    def urltype(self) -> URLType | None:
+        """Returns :py:obj:`URLType` of the ``url`` property, if unset ``None``."""
+        if not self.url:
+            return None
+        if not isinstance(self.url, URLType):
+            # even though this condition will never be true
+            self.url = URLType(url=self.url)
+        return self.url
 
     def filter_urls(self, filter_func: "Callable[[Result | LegacyResult, str, str], str | bool]"):
         """A filter function is passed in the ``filter_func`` argument to
@@ -384,27 +397,26 @@ class MainResult(Result):  # pylint: disable=missing-class-docstring
     content: str = ""
     """Extract or description of the result item"""
 
-    img_src: str = ""
-    """URL of a image that is displayed in the result item."""
-
-    iframe_src: str = ""
+    iframe_src: str | URLType = ""
     """URL of an embedded ``<iframe>`` / the frame is collapsible.
 
     To convert a standard video URL from a widely know video services into its
-    embed format, have a look at :obj:`searx.utils.get_embedded_stream_url`.
-    """
+    embed format, have a look at :obj:`searx.utils.get_embedded_stream_url`."""
 
-    audio_src: str = ""
+    audio_src: str | URLType = ""
     """URL of an embedded ``<audio controls>``."""
 
-    thumbnail: str = ""
+    thumbnail: str | ImageURL = ""
     """URL of a thumbnail that is displayed in the result item."""
+
+    img_src: str | ImageURL = ""
+    """URL of a image that is displayed in the result item."""
 
     publishedDate: datetime.datetime | None = None
     """The date on which the object was published."""
 
     pubdate: str = ""
-    """String representation of :py:obj:`MainResult.publishedDate`
+    """[deprecated] String representation of :py:obj:`MainResult.publishedDate`
 
     Deprecated: it is still partially used in the templates, but will one day be
     completely eliminated.
@@ -430,23 +442,35 @@ class MainResult(Result):  # pylint: disable=missing-class-docstring
     """In a merged results list, the names of the engines that found this result
     are listed in this field."""
 
+    positions: list[int] = []
+    score: float = 0
+    category: str = ""
     # open_group and close_group should not manged in the Result
     # class (we should drop it from here!)
     open_group: bool = False
     close_group: bool = False
-    positions: list[int] = []
-    score: float = 0
-    category: str = ""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        for field_name in ["img_src", "iframe_src", "audio_src", "thumbnail"]:
+            url = getattr(self, field_name, "")
+            if url and not isinstance(url, URLType):
+                setattr(self, field_name, URLType(url=url))
+        if self.pubdate:
+            warnings.warn("ignore deprecated `pubdate`", DeprecationWarning)
+            self.pubdate = ""
+        self.normalize_result_fields()
 
     def __hash__(self) -> int:
         """Ordinary url-results are equal if their values for
-        :py:obj:`Result.template`, :py:obj:`Result.parsed_url` (without scheme)
-        and :py:obj:`MainResult.img_src` are equal.
-        """
-        if not self.parsed_url:
-            raise ValueError(f"missing a value in field 'parsed_url': {self}")
+        :py:obj:`Result.template`, :py:obj:`Result.url` (without scheme) and
+        :py:obj:`MainResult.img_src` are equal.
 
-        url = self.parsed_url
+        """
+        if not self.urltype:
+            raise ValueError(f"missing a value in field 'url': {self}")
+        url = self.urltype.parse_url()
         return hash(
             f"{self.template}"
             + f"|{url.netloc}|{url.path}|{url.params}|{url.query}|{url.fragment}"
@@ -455,8 +479,8 @@ class MainResult(Result):  # pylint: disable=missing-class-docstring
 
     def normalize_result_fields(self):
         super().normalize_result_fields()
-        _normalize_text_fields(self)
         _normalize_date_fields(self)
+        _normalize_text_fields(self)
         if self.engine:
             self.engines.add(self.engine)
 
@@ -478,62 +502,93 @@ class LegacyResult(dict[str, t.Any]):
     """
 
     # emulate field types from type class Result
-    url: str | None
-    template: str
+
+    url: URLType | str | None
     engine: str
-    parsed_url: urllib.parse.ParseResult | None
 
     # emulate field types from type class MainResult
+
+    template: str
     title: str
     content: str
-    img_src: str
-    thumbnail: str
-    priority: t.Literal["", "high", "low"]
+    img_src: str | ImageURL
+    iframe_src: str | URLType
+    audio_src: str | URLType
+    thumbnail: str | ImageURL
+    publishedDate: datetime.datetime | None
+    pubdate: str  # [deprecated]
+    length: datetime.timedelta | None
+    views: str
+    author: str
+    metadata: str
+    priority: "MainResult.PriorityType"
     engines: set[str]
     positions: list[int]
-    score: float
-    category: str
-    publishedDate: datetime.datetime | None
-    pubdate: str = ""
-    iframe_src: str | None
+    score: float = 0
+    category: str = ""
+    # open_group and close_group should not manged in the Result
+    # class (we should drop it from here!)
+    open_group: bool
+    close_group: bool
 
-    # infobox result
-    urls: list[dict[str, str]]
-    attributes: list[dict[str, str]]
+    # emulate (some) field types from infobox
+
+    infobox: str
+    urls: InfoBoxURLs | None
+    attributes: InfoBoxAttributes | None
+
+    correction: str | None
+    suggestion: str | None
+    engine_data: str | None
 
     def as_dict(self):
         return self
 
     def __init__(self, *args: t.Any, **kwargs: t.Any):
-
         super().__init__(*args, **kwargs)
 
         # emulate field types from type class Result
         self["url"] = self.get("url")
-        self["template"] = self.get("template", "default.html")
         self["engine"] = self.get("engine", "")
-        self["parsed_url"] = self.get("parsed_url")
 
         # emulate field types from type class MainResult
+        self["template"] = self.get("template", "default.html")
         self["title"] = self.get("title", "")
         self["content"] = self.get("content", "")
         self["img_src"] = self.get("img_src", "")
+        self["iframe_src"] = self.get("iframe_src", "")
+        self["audio_src"] = self.get("audio_src", "")
         self["thumbnail"] = self.get("thumbnail", "")
+        self["publishedDate"] = self.get("publishedDate")
+        if self.get("pubdate"):
+            warnings.warn(f"engine {self.engine} deprecated field `pubdate`", DeprecationWarning)
+        self["length"] = self.get("length")
+        self["views"] = self.get("views", "")
+        self["author"] = self.get("author", "")
+        self["metadata"] = self.get("metadata", "")
         self["priority"] = self.get("priority", "")
         self["engines"] = self.get("engines", set())
-        self["positions"] = self.get("positions", "")
+        self["positions"] = self.get("positions", [])
         self["score"] = self.get("score", 0)
         self["category"] = self.get("category", "")
-        self["publishedDate"] = self.get("publishedDate")
-        self["iframe_src"] = self.get("iframe_src")
 
-        if "infobox" in self:
-            self["urls"] = self.get("urls", [])
-            self["attributes"] = self.get("attributes", [])
+        self["open_group"] = self.get("open_group", False)
+        self["close_group"] = self.get("close_group", False)
 
-        # Legacy types that have already been ported to a type ..
+        # emulate (some) field types from infobox
+        self["infobox"] = self.get("infobox", "")
+        self["urls"] = self.get("urls", [])
+        self["attributes"] = self.get("attributes", [])
 
-        if "answer" in self:
+        self["correction"] = self.get("correction", "")
+        self["suggestion"] = self.get("suggestion", "")
+
+        # emulate field "engine_data" ??
+        self["engine_data"] = self.get("engine_data", {})
+
+        # Legacy types that have already been ported to a result-type ..
+
+        if self.get("answer"):
             warnings.warn(
                 f"engine {self.engine} is using deprecated `dict` for answers"
                 f" / use a class from searx.result_types.answer",
@@ -541,12 +596,7 @@ class LegacyResult(dict[str, t.Any]):
             )
             self.template = "answer/legacy.html"
 
-        if self.template == "keyvalue.html":
-            warnings.warn(
-                f"engine {self.engine} is using deprecated `dict` for key/value results"
-                f" / use a class from searx.result_types",
-                DeprecationWarning,
-            )
+        self.normalize_result_fields()
 
     def __getattr__(self, name: str, default: t.Any = UNSET) -> t.Any:
         if default == UNSET and name not in self:
@@ -558,28 +608,34 @@ class LegacyResult(dict[str, t.Any]):
 
     def __hash__(self) -> int:  # pyright: ignore[reportIncompatibleVariableOverride]
 
-        if "answer" in self:
+        if self.get("answer"):
             # deprecated ..
             return hash(self["answer"])
 
         if self.template == "images.html":
             # image results are equal if their values for template, the url and
             # the img_src are equal.
-            return hash(f"{self.template}|{self.url}|{self.img_src}")
-
-        if not any(cls in self for cls in ["suggestion", "correction", "infobox", "engine_data"]):
-            # Ordinary url-results are equal if their values for template,
-            # parsed_url (without schema) and img_src` are equal.
-
-            # Code copied from with MainResult.__hash__:
-            if not self.parsed_url:
-                raise ValueError(f"missing a value in field 'parsed_url': {self}")
-
-            url = self.parsed_url
+            if not self.urltype:
+                raise ValueError(f"missing a value in field 'url': {self}")
+            url = self.urltype.parse_url()
             return hash(
                 f"{self.template}"
                 + f"|{url.netloc}|{url.path}|{url.params}|{url.query}|{url.fragment}"
-                + f"|{self.img_src}"
+                + f"|{str(self.img_src)}"
+            )
+
+        if not any([self.suggestion, self.correction, self.infobox, self.engine_data]):
+            # Ordinary url-results are equal if their values for template,
+            # parsed_url (without schema) and img_src` are equal.
+
+            if not self.urltype:
+                raise ValueError(f"missing a value in field 'url': {self}")
+
+            url = self.urltype.parse_url()
+            return hash(
+                f"{self.template}"
+                + f"|{url.netloc}|{url.path}|{url.params}|{url.query}|{url.fragment}"
+                + f"|{str(self.img_src)}"
             )
 
         return id(self)
@@ -593,11 +649,21 @@ class LegacyResult(dict[str, t.Any]):
         return f"LegacyResult: {super().__repr__()}"
 
     def normalize_result_fields(self):
-        _normalize_date_fields(self)
         _normalize_url_fields(self)
+        _normalize_date_fields(self)
         _normalize_text_fields(self)
         if self.engine:
             self.engines.add(self.engine)
+
+    @property
+    def urltype(self) -> URLType | None:
+        """Returns :py:obj:`URLType` of the ``url`` property, if unset ``None``."""
+        if not self.url:
+            return None
+        if not isinstance(self.url, URLType):
+            # even though this condition will never be true
+            self.url = URLType(url=self.url)
+        return self.url
 
     def defaults_from(self, other: "LegacyResult"):
         # If a field is set (exists) but contains an empty string or the value

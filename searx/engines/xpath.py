@@ -287,7 +287,6 @@ def response(resp) -> EngineResults:  # pylint: disable=too-many-branches
         return results
 
     dom = resp.html()
-    is_onion = 'onions' in categories
 
     if results_xpath:
         for result in eval_xpath_list(dom, results_xpath):
@@ -306,9 +305,6 @@ def response(resp) -> EngineResults:  # pylint: disable=too-many-branches
             if cached_xpath:
                 tmp_result['cached_url'] = cached_url + extract_text(eval_xpath_list(result, cached_xpath, min_len=1))
 
-            if is_onion:
-                tmp_result['is_onion'] = True
-
             results.append(tmp_result)
 
     else:
@@ -325,7 +321,6 @@ def response(resp) -> EngineResults:  # pylint: disable=too-many-branches
                         'title': title,
                         'content': content,
                         'cached_url': cached_url + cached,
-                        'is_onion': is_onion,
                     }
                 )
         else:
@@ -334,7 +329,7 @@ def response(resp) -> EngineResults:  # pylint: disable=too-many-branches
                 map(extract_text, eval_xpath_list(dom, title_xpath)),
                 map(extract_text, eval_xpath_list(dom, content_xpath)),
             ):
-                results.append({'url': url, 'title': title, 'content': content, 'is_onion': is_onion})
+                results.append({'url': url, 'title': title, 'content': content})
 
     if suggestion_xpath:
         for suggestion in eval_xpath(dom, suggestion_xpath):

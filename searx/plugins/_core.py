@@ -153,16 +153,6 @@ class Plugin(abc.ABC):
         - ``False`` to remove the result from the result list
 
         The ``result`` can be modified to the needs.
-
-        .. hint::
-
-           If :py:obj:`Result.url <searx.result_types._base.Result.url>` is modified,
-           :py:obj:`Result.parsed_url <searx.result_types._base.Result.parsed_url>` must
-           be changed accordingly:
-
-           .. code:: python
-
-              result["parsed_url"] = urlparse(result["url"])
         """
         return True
 
