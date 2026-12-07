@@ -16,10 +16,8 @@ import typing
 
 import urllib
 import urllib.parse
-from urllib.parse import urlencode, urlparse, unquote
-
+from urllib.parse import urlencode
 import warnings
-from curl_cffi.requests.exceptions import RequestException
 
 from pygments import highlight
 from pygments.lexers import get_lexer_by_name
@@ -47,6 +45,9 @@ from flask_babel import (
 )
 
 import searx
+import searx.goto
+import searx.image
+
 from searx.extended_types import sxng_request
 from searx import (
     logger,
@@ -76,8 +77,6 @@ from searx.webutils import (
     get_result_templates,
     get_themes,
     exception_classname_to_text,
-    new_hmac,
-    is_hmac_of,
     group_engines_in_tab,
 )
 from searx.webadapter import (
@@ -85,7 +84,6 @@ from searx.webadapter import (
     get_selected_categories,
     parse_lang,
 )
-from searx.utils import gen_useragent, dict_subset
 from searx.version import VERSION_STRING, GIT_URL, GIT_BRANCH
 from searx.query import RawTextQuery
 from searx.plugins.oa_doi_rewrite import get_doi_resolver
@@ -117,7 +115,6 @@ from searx import favicons
 from searx.valkeydb import initialize as valkey_initialize
 from searx.sxng_locales import sxng_locales
 import searx.search
-from searx.network import stream as http_stream
 
 logger = logger.getChild('webapp')
 
@@ -294,32 +291,6 @@ def custom_url_for(endpoint: str, **values):
     return url_for(endpoint, **values)
 
 
-def image_proxify(url: str):
-    if not url:
-        return url
-
-    if url.startswith('//'):
-        url = 'https:' + url
-
-    if not sxng_request.preferences.get_value('image_proxy'):
-        return url
-
-    if url.startswith('data:image/'):
-        # 50 is an arbitrary number to get only the beginning of the image.
-        partial_base64 = url[len('data:image/') : 50].split(';')
-        if (
-            len(partial_base64) == 2
-            and partial_base64[0] in ['gif', 'png', 'jpeg', 'pjpeg', 'webp', 'tiff', 'bmp']
-            and partial_base64[1].startswith('base64,')
-        ):
-            return url
-        return None
-
-    h = new_hmac(settings['server']['secret_key'], url.encode())
-
-    return '{0}?{1}'.format(url_for('image_proxy'), urlencode(dict(url=url.encode(), h=h)))
-
-
 def get_translations():
     return {
         # when there is autocompletion
@@ -364,27 +335,6 @@ def get_enabled_categories(category_names: typing.Iterable[str]):
     for engine_name in enabled_engines:
         enabled_categories.update(engines[engine_name].categories)
     return [x for x in category_names if x in enabled_categories]
-
-
-def get_pretty_url(parsed_url: urllib.parse.ParseResult):
-    url_formatting_pref = sxng_request.preferences.get_value('url_formatting')
-
-    if url_formatting_pref == 'full':
-        return [parsed_url.geturl()]
-
-    if url_formatting_pref == 'host':
-        return [parsed_url.netloc]
-
-    path = parsed_url.path
-    path = path[:-1] if len(path) > 0 and path[-1] == '/' else path
-    path = unquote(path.replace("/", " › "))
-
-    # Keep the query argument for URLs like:
-    # - 'http://example.org?/foo/bar' --> parsed_url.query is 'foo/bar'
-    query_args: list[tuple[str, str]] = list(urllib.parse.parse_qsl(parsed_url.query))
-    if not query_args and parsed_url.query:
-        path += (" › .." if len(parsed_url.query) > 24 else " › ") + parsed_url.query[-24:]
-    return [parsed_url.scheme + "://" + parsed_url.netloc, path]
 
 
 def get_client_settings():
@@ -445,7 +395,6 @@ def render(template_name: str, **kwargs):
     kwargs['searxng_git_url'] = GIT_URL
     kwargs['enable_metrics'] = get_setting('general.enable_metrics')
     kwargs['get_setting'] = get_setting
-    kwargs['get_pretty_url'] = get_pretty_url
 
     # values from settings: donation_url
     donation_url = get_setting('general.donation_url')
@@ -455,9 +404,7 @@ def render(template_name: str, **kwargs):
 
     # helpers to create links to other pages
     kwargs['url_for'] = custom_url_for  # override url_for function in templates
-    kwargs['image_proxify'] = image_proxify
     kwargs['favicon_url'] = favicons.favicon_url
-    kwargs['cache_url'] = settings['ui']['cache_url']
     kwargs['get_result_template'] = get_result_template
     kwargs['opensearch_url'] = (
         url_for('opensearch')
@@ -469,7 +416,6 @@ def render(template_name: str, **kwargs):
             }
         )
     )
-    kwargs['urlparse'] = urlparse
 
     start_time = default_timer()
     result = render_template('{}/{}'.format(kwargs['theme'], template_name), **kwargs)
@@ -1011,83 +957,11 @@ def preferences():
 
 app.add_url_rule('/favicon_proxy', methods=['GET'], endpoint="favicon_proxy", view_func=favicons.favicon_proxy)
 
+# register image proxy
+app.register_blueprint(searx.image.proxy)
 
-@app.route('/image', methods=['GET'])
-def image_proxy():
-    # pylint: disable=too-many-return-statements, too-many-branches
-
-    url = sxng_request.args.get('url')
-    if not url:
-        return '', 400
-
-    if not is_hmac_of(settings['server']['secret_key'], url.encode(), sxng_request.args.get('h', '')):
-        return '', 400
-
-    maximum_size = 5 * 1024 * 1024
-    forward_resp = False
-    resp = None
-    try:
-        request_headers = {
-            'User-Agent': gen_useragent(),
-            'Accept': 'image/webp,*/*',
-            'Sec-GPC': '1',
-            'DNT': '1',
-        }
-        resp, stream = http_stream(
-            method="GET",
-            url=url,
-            headers=request_headers,
-            allow_redirects=True,
-            # No timeout leaves curl waiting for a host that never answers.
-            timeout=get_setting("outgoing.request_timeout", 3),
-        )
-        content_length = resp.headers.get('Content-Length')
-        if content_length and content_length.isdigit() and int(content_length) > maximum_size:
-            return 'Max size', 400
-
-        if resp.status_code != 200:
-            logger.debug('image-proxy: wrong response code: %i', resp.status_code)
-            if resp.status_code >= 400:
-                return '', resp.status_code
-            return '', 400
-
-        if not resp.headers.get('Content-Type', '').startswith('image/') and not resp.headers.get(
-            'Content-Type', ''
-        ).startswith('binary/octet-stream'):
-            logger.debug('image-proxy: wrong content-type: %s', resp.headers.get('Content-Type', ''))
-            return '', 400
-
-        forward_resp = True
-    except RequestException:
-        logger.exception('HTTP error')
-        return '', 400
-    finally:
-        if resp and not forward_resp:
-            # the code is about to return an HTTP 400 error to the browser
-            # we make sure to close the response between searxng and the HTTP server
-            try:
-                resp.close()
-            except RequestException:
-                logger.exception('HTTP error on closing')
-
-    def close_stream():
-        nonlocal resp, stream
-        try:
-            if resp:
-                resp.close()
-            del resp
-            del stream
-        except RequestException as e:
-            logger.debug('Exception while closing response: %s', e)
-
-    try:
-        headers = dict_subset(resp.headers, {'Content-Type', 'Content-Encoding', 'Content-Length', 'Length'})
-        response = Response(stream, mimetype=resp.headers['Content-Type'], headers=headers, direct_passthrough=True)
-        response.call_on_close(close_stream)
-        return response
-    except RequestException:
-        close_stream()
-        return '', 400
+# register a redirect proxy for GOTO links
+app.register_blueprint(searx.goto.proxy)
 
 
 @app.route('/engine_descriptions.json', methods=['GET'])

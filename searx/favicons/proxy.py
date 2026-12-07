@@ -3,6 +3,8 @@
 
 from typing import Callable
 
+import hashlib
+import hmac
 import importlib
 import base64
 import pathlib
@@ -14,7 +16,6 @@ import msgspec
 
 from searx import get_setting
 
-from searx.webutils import new_hmac, is_hmac_of
 from searx.exceptions import SearxEngineResponseException
 from searx.extended_types import sxng_request
 
@@ -199,7 +200,7 @@ def favicon_url(authority: str) -> str:
     .. code:: html
 
        <div class="favicon">
-          <img src="{{ favicon_url(result.parsed_url.netloc) }}">
+          <img src="{{ favicon_url(result.urltype.parse_url().netloc) }}">
        </div>
 
     The returned URL is a route to :py:obj:`favicon_proxy` REST API.
@@ -234,3 +235,12 @@ def favicon_url(authority: str) -> str:
     proxy_url = flask.url_for('favicon_proxy')
     query = urllib.parse.urlencode({"authority": authority, "h": h})
     return f"{proxy_url}?{query}"
+
+
+def new_hmac(secret_key, url):
+    return hmac.new(secret_key.encode(), url, hashlib.sha256).hexdigest()
+
+
+def is_hmac_of(secret_key, value, hmac_to_check):
+    hmac_of_value = new_hmac(secret_key, value)
+    return len(hmac_of_value) == len(hmac_to_check) and hmac.compare_digest(hmac_of_value, hmac_to_check)

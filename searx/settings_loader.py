@@ -37,7 +37,7 @@ DEFAULT_SETTINGS_FILE = Path(searx_dir) / SETTINGS_YAML
 """The :origin:`searx/settings.yml` file with all the default settings."""
 
 
-def load_yaml(file_name: str | Path) -> SettingsType:
+def load_yaml(file_name: str | Path) -> SettingsType | list[JSONType]:
     """Load YAML config from a file."""
     try:
         with open(file_name, 'r', encoding='utf-8') as settings_yaml:
@@ -48,7 +48,7 @@ def load_yaml(file_name: str | Path) -> SettingsType:
         raise SearxSettingsException(e, str(file_name)) from e
 
 
-def get_yaml_cfg(file_name: str | Path) -> SettingsType:
+def get_yaml_cfg(file_name: str | Path) -> SettingsType | list[JSONType]:
     """Shortcut to load a YAML config from a file, located in the
 
     - :py:obj:`get_user_cfg_folder` or

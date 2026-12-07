@@ -232,7 +232,10 @@ def response(resp: "SXNG_Response") -> EngineResults:
                 results.types.LegacyResult(
                     {
                         "infobox": heading,
-                        "id": infobox_id,
+                        # The field named 'id' has never been used (obsolete),
+                        # BTW 'id' is a ugly name for a URL
+                        # https://docs.searxng.org/dev/result_types/infobox.html
+                        # "id": infobox_id,
                         "content": content,
                         "img_src": image,
                         "attributes": attributes,

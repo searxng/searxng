@@ -20,6 +20,8 @@ __all__ = ["File"]
 import typing as t
 import mimetypes
 
+from searx.urltype import URLType
+
 from ._base import MainResult
 
 
@@ -54,7 +56,7 @@ class File(MainResult, kw_only=True):
     author: str = ""
     """Author of the file."""
 
-    embedded: str = ""
+    embedded: str | URLType = ""
     """URL of an embedded media type (audio or video) / is collapsible."""
 
     mtype: str = ""
@@ -75,7 +77,7 @@ class File(MainResult, kw_only=True):
 
         if not self.mtype or not self.subtype:
 
-            fn = self.filename or self.embedded
+            fn: str = self.filename or str(self.embedded)
             if not self.mimetype and fn:
                 self.mimetype = mimetypes.guess_type(fn, strict=False)[0] or ""
 
@@ -84,12 +86,17 @@ class File(MainResult, kw_only=True):
             if not self.mtype:
                 # I don't know why, but the ogg video stream is not displayed,
                 # may https://github.com/videojs/video.js can help?
-                if self.embedded.endswith(".ogv"):
+                if str(self.embedded).endswith(".ogv"):
                     self.mtype = "video"
-                elif self.embedded.endswith(".oga"):
+                elif str(self.embedded).endswith(".oga"):
                     self.mtype = "audio"
                 else:
                     self.mtype = mtype
 
             if not self.subtype:
                 self.subtype = subtype
+
+    def normalize_result_fields(self):
+        if self.embedded and not isinstance(self.embedded, URLType):
+            self.embedded = URLType(url=self.embedded)
+        super().normalize_result_fields()
