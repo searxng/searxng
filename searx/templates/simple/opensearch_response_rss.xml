@@ -22,7 +22,7 @@
       <type>result</type>
       <link>{{ r.url }}</link>
       <description>{{ r.content }}</description>
-      {% if r.pubdate %}<pubDate>{{ r.pubdate }}</pubDate>{% endif %}
+      {% if r.publishedDate %}<pubDate>{{ r.publishedDate.strftime('%Y-%m-%d %H:%M:%S%z') }}</pubDate>{% endif %}
     </item>
     {% endfor %}
   </channel>

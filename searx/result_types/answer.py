@@ -32,10 +32,13 @@ template.
 
 __all__ = ["AnswerSet", "Answer", "Translations", "WeatherAnswer"]
 
-from flask_babel import gettext
+from collections import abc as c_abc
+
+from flask_babel import gettext  # type: ignore
 import msgspec
 
 from searx import weather
+from searx.image import ImageURL
 from ._base import Result
 
 
@@ -43,17 +46,21 @@ class BaseAnswer(Result, kw_only=True):
     """Base class of all answer types.  It is not intended to build instances of
     this class (aka *abstract*)."""
 
+    # defined in the Result class ..
+    # url: URLType | str | None = None
+    # engine: str | None = ""
+
 
 class AnswerSet:
     """Aggregator for :py:obj:`BaseAnswer` items in a result container."""
 
     def __init__(self):
-        self._answerlist = []
+        self._answerlist: list[BaseAnswer] = []
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._answerlist)
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         return bool(self._answerlist)
 
     def add(self, answer: BaseAnswer) -> None:
@@ -63,9 +70,13 @@ class AnswerSet:
                 return
         self._answerlist.append(answer)
 
-    def __iter__(self):
-        """Sort items in this set and iterate over the items."""
-        self._answerlist.sort(key=lambda answer: answer.template)
+    def __iter__(self) -> c_abc.Iterator[BaseAnswer]:
+        """Sort answers in this set and iterate over."""
+
+        def _key(answer: BaseAnswer):
+            return getattr(answer, "template", "")
+
+        self._answerlist.sort(key=_key)
         yield from self._answerlist
 
     def __contains__(self, answer: BaseAnswer) -> bool:
@@ -123,6 +134,8 @@ class Translations(BaseAnswer, kw_only=True):
     """List of translations."""
 
     def __post_init__(self):
+        super().__post_init__()
+
         if not self.translations:
             raise ValueError("Translation does not have an item in the list translations")
 
@@ -228,7 +241,7 @@ class WeatherAnswer(BaseAnswer, kw_only=True):
                 )
 
         @property
-        def url(self) -> str | None:
+        def url(self) -> ImageURL | None:
             """Determines a `data URL`_ with a symbol for the weather
             conditions.  If no symbol can be assigned, ``None`` is returned.
 

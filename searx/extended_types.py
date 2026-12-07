@@ -28,7 +28,9 @@ import typing
 from urllib.parse import urlsplit
 
 import flask
-from curl_cffi.requests import Response as CurlResponse
+import werkzeug.datastructures
+import curl_cffi
+
 from lxml import html
 
 if typing.TYPE_CHECKING:
@@ -68,6 +70,9 @@ class SXNG_Request(flask.Request):
 
     remote_addr: str
 
+    def filter_hop_by_hop(self) -> list[tuple[str, str]]:
+        return filter_hop_by_hop(self.headers)
+
 
 #: A replacement for :py:obj:`flask.request` with type cast :py:`SXNG_Request`.
 sxng_request = typing.cast(SXNG_Request, flask.request)
@@ -90,7 +95,30 @@ class SXNG_URL(str):
         return urlsplit(self).path
 
 
-class SXNG_Response(CurlResponse):
+HOP_BY_HOP_HEADERS: set[str] = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "proxy-connection",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+}
+"""Static list of hop-by-hop headers that should always be deleted."""
+
+
+def filter_hop_by_hop(headers: curl_cffi.Headers | werkzeug.datastructures.Headers) -> list[tuple[str, str]]:
+    """Returns the HTTP headers that do not belong to the
+    :py:obj:`HOP_BY_HOP_HEADERS`.
+    """
+    con: list[str] = headers.get("Connection", "").split(",")
+    excl: set[str] = HOP_BY_HOP_HEADERS | {n.strip().lower() for n in con}
+    return [(name, val) for name, val in headers.items() if name.lower() not in excl and val]
+
+
+class SXNG_Response(curl_cffi.Response):
     """SearXNG extends :py:obj:`curl_cffi.requests.Response` with properties from
     *this* class (type cast of the curl_cffi response).
 
@@ -110,10 +138,13 @@ class SXNG_Response(CurlResponse):
         return SXNG_URL(self._url)
 
     @url.setter
-    def url(self, value: str) -> None:
+    def url(self, value: str) -> None:  # pyright: ignore[reportPropertyTypeMismatch]
         self._url = str(value or "")
 
     def html(self) -> html.HtmlElement:
         """Parses the result into a HTML document via :py:obj:`lxml.html`."""
 
         return html.fromstring(self.text)
+
+    def filter_hop_by_hop(self) -> list[tuple[str, str]]:
+        return filter_hop_by_hop(self.headers)

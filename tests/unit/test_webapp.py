@@ -5,7 +5,6 @@ import json
 import babel
 from mock import Mock
 
-import searx.webapp
 import searx.search
 import searx.search.processors
 from searx.result_types._base import MainResult
@@ -130,13 +129,20 @@ class ViewsTestCase(SearxTestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(result.status_code, 308)
 
     def test_search_json(self):
-        result = self.client.post('/search', data={'q': 'test', 'format': 'json'})
+        result = self.client.post("/search", data={"q": "test", "format": "json"})
         result_dict = json.loads(result.data.decode())
 
-        self.assertEqual('test', result_dict['query'])
-        self.assertEqual(len(result_dict['results']), 2)
-        self.assertEqual(result_dict['results'][0]['content'], 'first test content')
-        self.assertEqual(result_dict['results'][0]['url'], 'http://first.test.xyz')
+        self.assertEqual("test", result_dict["query"])
+        self.assertEqual(len(result_dict["results"]), 2)
+        self.assertEqual(result_dict["results"][0]["content"], "first test content")
+        _urltype = {
+            "expire": 0,
+            "link": "",
+            "token": "",
+            "type": "searx.urltype.URLType",
+            "url": "http://first.test.xyz",
+        }
+        self.assertEqual(result_dict["results"][0]["url"], _urltype)
 
     def test_index_csv(self):
         result = self.client.post('/', data={'q': 'test', 'format': 'csv'})
