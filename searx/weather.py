@@ -373,7 +373,7 @@ class Pressure(msgspec.Struct, kw_only=True):
         return template.format(value=val_str, unit=unit)
 
 
-WindSpeedUnit: t.TypeAlias = t.Literal["m/s", "km/h", "kn", "mph", "mi/h", "Bft"]
+WindSpeedUnit: t.TypeAlias = t.Literal["m/s", "km/h", "kn", "mph", "Bft"]
 WIND_SPEED_UNITS: t.Final[tuple[WindSpeedUnit]] = t.get_args(WindSpeedUnit)
 
 
