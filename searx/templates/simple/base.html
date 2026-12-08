@@ -30,8 +30,41 @@
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/favicon.png') }}">
   <link rel="manifest" href="{{ url_for('manifest') }}" />
+  <style>
+    #clockwork-bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .clockwork-label {
+      position: fixed;
+      bottom: 12px;
+      left: 16px;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: rgba(200, 149, 108, 0.5);
+      z-index: 1;
+      pointer-events: none;
+      user-select: none;
+    }
+    body.clockwork-active > main,
+    body.clockwork-active > footer {
+      position: relative;
+      z-index: 2;
+    }
+  </style>
 </head>
-<body class="{{ endpoint }}_endpoint" >
+<body class="{{ endpoint }}_endpoint clockwork-active" >
+  <div class="clockwork-label">Clockwork Mind</div>
+  <canvas id="canvas"></canvas>
+
   <main id="main_{{  self._TemplateReference__context.name|replace("simple/", "")|replace(".html", "") }}" class="{{body_class}}">
     {% if errors %}
         <div class="dialog-error" role="alert">
@@ -87,5 +120,552 @@
         {% endfor %}
     </p>
   </footer>
+
+  <script>
+    (function() {
+      var canvas = document.getElementById('canvas');
+      if (!canvas) return;
+      canvas.id = 'clockwork-bg-canvas';
+      var ctx = canvas.getContext('2d');
+      var prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var _pad = parseFloat(new URLSearchParams(location.search).get('p')) || 1;
+
+      // Tunable parameters
+      let ROTATION_SPEED = 0.5;
+      let GEAR_DETAIL = 1.0;
+      var width, height, dpr, cx, cy;
+      var HERO_CENTER_X = 0;
+      var HERO_CENTER_Y = 0;
+      var HERO_SCALE = 0;
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cx = HERO_SCALE > 0 ? width * HERO_CENTER_X : width / 2;
+        cy = HERO_SCALE > 0 ? height * HERO_CENTER_Y : height / 2;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ── Metallic color palette ──
+      var PALETTE = [
+        { r: 185, g: 148, b: 100 }, // bronze
+        { r: 200, g: 170, b: 110 }, // brass
+        { r: 210, g: 175, b: 90 },  // gold
+        { r: 175, g: 130, b: 85 },  // copper
+        { r: 165, g: 142, b: 108 }, // antique bronze
+        { r: 195, g: 160, b: 105 }, // old gold
+        { r: 180, g: 155, b: 115 }, // warm silver
+        { r: 190, g: 145, b: 95 },  // deep bronze
+        { r: 205, g: 180, b: 130 }, // pale brass
+        { r: 170, g: 135, b: 90 },  // dark copper
+        { r: 200, g: 165, b: 100 }, // amber brass
+        { r: 188, g: 152, b: 98 },  // warm bronze
+      ];
+
+      // ── Gear definitions ──
+      var gearDefs = [];
+      var scale;
+      var TOOTH_LAND_FRACTION = 0.40;
+      var ADDENDUM_FACTOR = 1.0;
+      var DEDENDUM_FACTOR = 1.25;
+
+      function buildGearSystem() {
+        var minDim = Math.min(width, height) / _pad;
+        scale = minDim / 700;
+        if (HERO_SCALE > 0) scale *= HERO_SCALE;
+        var mod = 4.2 * scale;
+
+        var defs = [
+          { teeth: 40, spoke: 1 }, // 0: Central large gear
+          { teeth: 20, spoke: 2, meshWith: 0 }, // 1
+          { teeth: 28, spoke: 0, meshWith: 0 }, // 2
+          { teeth: 16, spoke: 3, meshWith: 0 }, // 3
+          { teeth: 24, spoke: 1, meshWith: 0 }, // 4
+          { teeth: 14, spoke: 2, meshWith: 1 }, // 5
+          { teeth: 18, spoke: 0, meshWith: 2 }, // 6
+          { teeth: 12, spoke: 3, meshWith: 3 }, // 7
+          { teeth: 22, spoke: 1, meshWith: 4 }, // 8
+          { teeth: 10, spoke: 2, meshWith: 5 }, // 9
+          { teeth: 10, spoke: 0, meshWith: 7 }, // 10
+          { teeth: 14, spoke: 3, meshWith: 8 }, // 11
+        ];
+
+        var placementAngles = [
+          0,
+          -2.4,
+          -0.8,
+          0.7,
+          2.3,
+          -3.2,
+          -1.5,
+          1.5,
+          3.1,
+          -3.9,
+          2.2,
+          3.8,
+        ];
+
+        gearDefs = [];
+        var centralPitchR = defs[0].teeth * mod / 2;
+        gearDefs.push({
+          teeth: defs[0].teeth,
+          pitchRadius: centralPitchR,
+          x: cx,
+          y: cy,
+          phase: 0,
+          speed: 1,
+          direction: 1,
+          color: PALETTE[0],
+          spokeStyle: defs[0].spoke,
+          mod: mod,
+          depth: 0,
+          parentIdx: -1
+        });
+
+        for (var i = 1; i < defs.length; i++) {
+          var def = defs[i];
+          var parentIdx = def.meshWith;
+          var parent = gearDefs[parentIdx];
+          var childTeeth = def.teeth;
+          var childPitchR = childTeeth * mod / 2;
+          var meshDist = parent.pitchRadius + childPitchR;
+          var placementAngle = placementAngles[i];
+          var gx = parent.x + Math.cos(placementAngle) * meshDist;
+          var gy = parent.y + Math.sin(placementAngle) * meshDist;
+          var speedRatio = parent.teeth / childTeeth;
+          var speed = parent.speed * speedRatio;
+          var direction = -parent.direction;
+
+          var parentPitch = (2 * Math.PI) / parent.teeth;
+          var childPitch = (2 * Math.PI) / childTeeth;
+          var contactAngle = placementAngle;
+          var localContactP = contactAngle - parent.phase;
+          var parentPhaseAtContact2 = ((localContactP % parentPitch) + parentPitch) % parentPitch;
+          var childAngularOffset = -parentPhaseAtContact2 * parent.teeth / childTeeth;
+          var childPhase = (contactAngle + Math.PI) - childAngularOffset - childPitch / 2;
+          childPhase = childPhase % (2 * Math.PI);
+
+          gearDefs.push({
+            teeth: childTeeth,
+            pitchRadius: childPitchR,
+            x: gx,
+            y: gy,
+            phase: childPhase,
+            speed: speed,
+            direction: direction,
+            color: PALETTE[i % PALETTE.length],
+            spokeStyle: def.spoke,
+            mod: mod,
+            depth: parent.depth + 1,
+            parentIdx: parentIdx,
+            meshAngle: placementAngle
+          });
+        }
+      }
+
+      buildGearSystem();
+      window.addEventListener('resize', function() {
+        resize();
+        buildGearSystem();
+      });
+
+      function drawGear(g, time) {
+        var teeth = g.teeth;
+        var pr = g.pitchRadius;
+        var mod = g.mod;
+        var addendum = mod * ADDENDUM_FACTOR;
+        var dedendum = mod * DEDENDUM_FACTOR;
+        var tipR = pr + addendum;
+        var rootR = pr - dedendum;
+        var rot = g.direction * g.speed * time * ROTATION_SPEED + g.phase + g.direction * g.speed * mouseRotOffset;
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(rot);
+
+        if (g.depth > 0) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+          ctx.shadowBlur = 8 * scale;
+          ctx.shadowOffsetX = 2 * scale;
+          ctx.shadowOffsetY = 2 * scale;
+        }
+
+        ctx.beginPath();
+        var toothAngle = (2 * Math.PI) / teeth;
+        var halfToothArc = toothAngle * TOOTH_LAND_FRACTION / 2;
+        var flangeWidth = toothAngle * 0.06;
+
+        for (var t = 0; t < teeth; t++) {
+          var baseAngle = t * toothAngle;
+          var rootStart = baseAngle - toothAngle / 2;
+          var flankStart = baseAngle - halfToothArc - flangeWidth;
+          var tipStart = baseAngle - halfToothArc;
+          var tipEnd = baseAngle + halfToothArc;
+          var flankEnd = baseAngle + halfToothArc + flangeWidth;
+          var rootEnd = baseAngle + toothAngle / 2;
+
+          if (t === 0) {
+            ctx.moveTo(Math.cos(rootStart) * rootR, Math.sin(rootStart) * rootR);
+          }
+          ctx.arc(0, 0, rootR, rootStart, flankStart, false);
+          var riseCtrlR = (rootR + tipR) / 2 + (tipR - rootR) * 0.15;
+          var riseCtrlAngle = (flankStart + tipStart) / 2;
+          ctx.quadraticCurveTo(
+            Math.cos(riseCtrlAngle) * riseCtrlR,
+            Math.sin(riseCtrlAngle) * riseCtrlR,
+            Math.cos(tipStart) * tipR,
+            Math.sin(tipStart) * tipR
+          );
+          ctx.arc(0, 0, tipR, tipStart, tipEnd, false);
+          var fallCtrlAngle = (tipEnd + flankEnd) / 2;
+          ctx.quadraticCurveTo(
+            Math.cos(fallCtrlAngle) * riseCtrlR,
+            Math.sin(fallCtrlAngle) * riseCtrlR,
+            Math.cos(flankEnd) * rootR,
+            Math.sin(flankEnd) * rootR
+          );
+          ctx.arc(0, 0, rootR, flankEnd, rootEnd, false);
+        }
+        ctx.closePath();
+
+        var col = g.color;
+        var specAngle = time * 0.3 + g.depth * 1.5;
+        var specX = Math.cos(specAngle) * pr * 0.3;
+        var specY = Math.sin(specAngle) * pr * 0.3;
+        var grad = ctx.createRadialGradient(specX, specY, pr * 0.05, 0, 0, tipR);
+        var brightR = Math.min(255, col.r + 70);
+        var brightG = Math.min(255, col.g + 60);
+        var brightB = Math.min(255, col.b + 50);
+        var darkR = Math.max(0, col.r - 60) | 0;
+        var darkG = Math.max(0, col.g - 60) | 0;
+        var darkB = Math.max(0, col.b - 60) | 0;
+
+        grad.addColorStop(0, 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',0.95)');
+        grad.addColorStop(0.3, 'rgba(' + col.r + ',' + col.g + ',' + col.b + ',0.88)');
+        grad.addColorStop(0.7, 'rgba(' + (col.r - 30) + ',' + (col.g - 30) + ',' + (col.b - 25) + ',0.85)');
+        grad.addColorStop(1, 'rgba(' + darkR + ',' + darkG + ',' + darkB + ',0.9)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',0.25)';
+        ctx.lineWidth = 0.8 * scale;
+        ctx.stroke();
+
+        if (g.depth > 0) {
+          ctx.restore();
+        }
+
+        if (GEAR_DETAIL > 0.3) {
+          var etchAlpha = 0.08 * Math.min(GEAR_DETAIL, 1.5);
+          var numRings = Math.floor(3 * GEAR_DETAIL);
+          for (var ring = 1; ring <= numRings; ring++) {
+            var ringR = rootR * (0.35 + 0.15 * ring);
+            if (ringR > rootR - 2) break;
+            ctx.beginPath();
+            ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',' + etchAlpha + ')';
+            ctx.lineWidth = 0.5 * scale;
+            ctx.stroke();
+          }
+          if (GEAR_DETAIL >= 0.7) {
+            var numTicks = teeth * 2;
+            var tickInner = rootR * 0.5;
+            var tickOuter = rootR * 0.55;
+            for (var tk = 0; tk < numTicks; tk++) {
+              var ta = (tk / numTicks) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(ta) * tickInner, Math.sin(ta) * tickInner);
+              ctx.lineTo(Math.cos(ta) * tickOuter, Math.sin(ta) * tickOuter);
+              ctx.strokeStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',' + (etchAlpha * 0.7) + ')';
+              ctx.lineWidth = 0.4 * scale;
+              ctx.stroke();
+            }
+          }
+          if (GEAR_DETAIL >= 1.2 && (g.spokeStyle === 0 || g.spokeStyle === 2)) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, rootR * 0.4, 0, Math.PI * 2);
+            ctx.clip();
+            var step = 6 * scale;
+            var span = rootR * 0.4;
+            ctx.strokeStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',' + (etchAlpha * 0.4) + ')';
+            ctx.lineWidth = 0.3 * scale;
+            for (var hx = -span; hx <= span; hx += step) {
+              ctx.beginPath();
+              ctx.moveTo(hx, -span);
+              ctx.lineTo(hx, span);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(-span, hx);
+              ctx.lineTo(span, hx);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        var hubR = Math.max(pr * 0.12, 4 * scale);
+        var spokeOuterR = rootR * 0.85;
+        if (g.spokeStyle === 1 && pr > 20 * scale) {
+          var numSpokes = pr > 50 * scale ? 6 : 5;
+          var cutoutInnerR = hubR + 4 * scale;
+          var cutoutOuterR = spokeOuterR - 2 * scale;
+          for (var s = 0; s < numSpokes; s++) {
+            var sa1 = (s / numSpokes) * Math.PI * 2 + 0.05;
+            var sa2 = ((s + 1) / numSpokes) * Math.PI * 2 - 0.05;
+            ctx.beginPath();
+            ctx.arc(0, 0, cutoutOuterR, sa1, sa2, false);
+            ctx.arc(0, 0, cutoutInnerR, sa2, sa1, true);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(8, 8, 8, 0.65)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(' + darkR + ',' + darkG + ',' + darkB + ',0.3)';
+            ctx.lineWidth = 0.5 * scale;
+            ctx.stroke();
+          }
+        } else if (g.spokeStyle === 2 && pr > 18 * scale) {
+          var numHoles = pr > 40 * scale ? 5 : 4;
+          var holeR = (spokeOuterR - hubR) * 0.3;
+          var holeDist = (hubR + spokeOuterR) / 2;
+          for (var h = 0; h < numHoles; h++) {
+            var ha = (h / numHoles) * Math.PI * 2;
+            var hx2 = Math.cos(ha) * holeDist;
+            var hy2 = Math.sin(ha) * holeDist;
+            ctx.beginPath();
+            ctx.arc(hx2, hy2, holeR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(8, 8, 8, 0.6)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(' + darkR + ',' + darkG + ',' + darkB + ',0.35)';
+            ctx.lineWidth = 0.6 * scale;
+            ctx.stroke();
+          }
+        } else if (g.spokeStyle === 3 && pr > 18 * scale) {
+          ctx.strokeStyle = 'rgba(' + darkR + ',' + darkG + ',' + darkB + ',0.25)';
+          ctx.lineWidth = 1.5 * scale;
+          for (var cs = 0; cs < 4; cs++) {
+            var csa = (cs / 4) * Math.PI * 2 + Math.PI / 8;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(csa) * hubR, Math.sin(csa) * hubR);
+            ctx.lineTo(Math.cos(csa) * spokeOuterR, Math.sin(csa) * spokeOuterR);
+            ctx.stroke();
+          }
+          for (var cs2 = 0; cs2 < 4; cs2++) {
+            var arcA1 = (cs2 / 4) * Math.PI * 2 + Math.PI / 8 + 0.15;
+            var arcA2 = ((cs2 + 1) / 4) * Math.PI * 2 + Math.PI / 8 - 0.15;
+            var cutR = (hubR + spokeOuterR) / 2;
+            var cutSize = (spokeOuterR - hubR) * 0.28;
+            var arcMid = (arcA1 + arcA2) / 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(arcMid) * cutR, Math.sin(arcMid) * cutR, cutSize, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(8, 8, 8, 0.55)';
+            ctx.fill();
+          }
+        }
+
+        var hubGrad = ctx.createRadialGradient(0, 0, hubR * 0.2, 0, 0, hubR * 1.5);
+        hubGrad.addColorStop(0, 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',0.9)');
+        hubGrad.addColorStop(0.5, 'rgba(' + col.r + ',' + col.g + ',' + col.b + ',0.85)');
+        hubGrad.addColorStop(1, 'rgba(' + darkR + ',' + darkG + ',' + darkB + ',0.8)');
+        ctx.beginPath();
+        ctx.arc(0, 0, hubR * 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = hubGrad;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',0.3)';
+        ctx.lineWidth = 0.6 * scale;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, hubR * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(15, 12, 10, 0.9)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(' + col.r + ',' + col.g + ',' + col.b + ',0.2)';
+        ctx.lineWidth = 0.5 * scale;
+        ctx.stroke();
+
+        if (hubR > 5 * scale) {
+          var numDots = 3;
+          var dotDist = hubR * 0.95;
+          var dotR2 = Math.max(1, hubR * 0.15);
+          for (var d = 0; d < numDots; d++) {
+            var da = (d / numDots) * Math.PI * 2 + rot * 0.2;
+            var dx = Math.cos(da) * dotDist;
+            var dy = Math.sin(da) * dotDist;
+            ctx.beginPath();
+            ctx.arc(dx, dy, dotR2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(' + brightR + ',' + brightG + ',' + brightB + ',0.5)';
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function drawBackground() {
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, width, height);
+        if (GEAR_DETAIL >= 0.5) {
+          var gridSpacing = 24;
+          ctx.fillStyle = 'rgba(200, 149, 108, 0.012)';
+          for (var gx = 0; gx < width; gx += gridSpacing) {
+            for (var gy = 0; gy < height; gy += gridSpacing) {
+              ctx.fillRect(gx, gy, 1, 1);
+            }
+          }
+        }
+        var vig = ctx.createRadialGradient(cx, cy, Math.min(width, height) * 0.15, cx, cy, Math.max(width, height) * 0.65);
+        vig.addColorStop(0, 'rgba(25, 20, 15, 0.0)');
+        vig.addColorStop(0.5, 'rgba(10, 10, 10, 0.0)');
+        vig.addColorStop(1, 'rgba(5, 3, 2, 0.6)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      function drawAmbientGlow(time) {
+        var glowR = Math.min(width, height) * 0.35;
+        var pulse = 1 + 0.05 * Math.sin(time * 0.8);
+        var glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR * pulse);
+        glow.addColorStop(0, 'rgba(200, 149, 108, 0.04)');
+        glow.addColorStop(0.4, 'rgba(185, 140, 90, 0.02)');
+        glow.addColorStop(1, 'rgba(185, 140, 90, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+
+        var glow2X = cx + Math.cos(time * 0.15) * 60 * scale;
+        var glow2Y = cy + Math.sin(time * 0.2) * 40 * scale;
+        var glow2 = ctx.createRadialGradient(glow2X, glow2Y, 0, glow2X, glow2Y, glowR * 0.5);
+        glow2.addColorStop(0, 'rgba(210, 175, 90, 0.03)');
+        glow2.addColorStop(1, 'rgba(210, 175, 90, 0)');
+        ctx.fillStyle = glow2;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      var particles = [];
+      var NUM_PARTICLES = 30;
+      function initParticles() {
+        particles = [];
+        for (var i = 0; i < NUM_PARTICLES; i++) {
+          particles.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 0.15,
+            vy: (Math.random() - 0.5) * 0.15 - 0.1,
+            size: 0.5 + Math.random() * 1.5,
+            alpha: 0.1 + Math.random() * 0.25,
+            life: Math.random() * 200,
+            maxLife: 200 + Math.random() * 200
+          });
+        }
+      }
+      initParticles();
+
+      function updateAndDrawParticles(time) {
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life++;
+          if (p.life > p.maxLife || p.x < -20 || p.x > width + 20 || p.y < -20 || p.y > height + 20) {
+            p.x = cx + (Math.random() - 0.5) * Math.min(width, height) * 0.6;
+            p.y = cy + (Math.random() - 0.5) * Math.min(height, width) * 0.6;
+            p.life = 0;
+            p.maxLife = 200 + Math.random() * 200;
+          }
+          var fadeIn = Math.min(1, p.life / 30);
+          var fadeOut = Math.max(0, 1 - (p.life - p.maxLife + 30) / 30);
+          var alpha = p.alpha * fadeIn * fadeOut;
+          if (alpha > 0.01) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * scale, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(210, 180, 130, ' + alpha + ')';
+            ctx.fill();
+          }
+        }
+      }
+
+      var startTime = null;
+      var running = true;
+      function render(timestamp) {
+        if (!running) {
+          requestAnimationFrame(render);
+          return;
+        }
+        if (!startTime) startTime = timestamp;
+        var time = prefersReduced ? 0 : (timestamp - startTime) / 1000;
+        drawBackground();
+        drawAmbientGlow(time);
+
+        var sortedIndices = [];
+        for (var i = 0; i < gearDefs.length; i++) sortedIndices.push(i);
+        sortedIndices.sort(function(a, b) { return gearDefs[b].depth - gearDefs[a].depth; });
+        for (var si = 0; si < sortedIndices.length; si++) {
+          drawGear(gearDefs[sortedIndices[si]], time);
+        }
+
+        updateAndDrawParticles(time);
+
+        var topVig = ctx.createRadialGradient(cx, cy, Math.min(width, height) * 0.3, cx, cy, Math.max(width, height) * 0.7);
+        topVig.addColorStop(0, 'rgba(10, 10, 10, 0)');
+        topVig.addColorStop(1, 'rgba(5, 3, 2, 0.35)');
+        ctx.fillStyle = topVig;
+        ctx.fillRect(0, 0, width, height);
+
+        requestAnimationFrame(render);
+      }
+
+      var mouseDown = false, lastMX = 0, mouseRotOffset = 0;
+      window.addEventListener('mousedown', function(e) { mouseDown = true; lastMX = e.clientX; });
+      window.addEventListener('mousemove', function(e) {
+        if (mouseDown) {
+          mouseRotOffset += (e.clientX - lastMX) * 0.005;
+          lastMX = e.clientX;
+        }
+      });
+      window.addEventListener('mouseup', function() { mouseDown = false; });
+      window.addEventListener('touchstart', function(e) {
+        if (e.touches && e.touches.length > 0) {
+          mouseDown = true;
+          lastMX = e.touches[0].clientX;
+        }
+      }, { passive: true });
+      window.addEventListener('touchmove', function(e) {
+        if (mouseDown && e.touches && e.touches.length > 0) {
+          mouseRotOffset += (e.touches[0].clientX - lastMX) * 0.005;
+          lastMX = e.touches[0].clientX;
+        }
+      }, { passive: true });
+      window.addEventListener('touchend', function() { mouseDown = false; });
+
+      requestAnimationFrame(render);
+
+      document.addEventListener('visibilitychange', function() {
+        if (document.hidden) {
+          running = false;
+        } else {
+          running = true;
+          startTime = null;
+        }
+      });
+
+      window.addEventListener('message', function(e) {
+        if (e.data && e.data.type === 'param') {
+          switch (e.data.name) {
+            case 'ROTATION_SPEED': ROTATION_SPEED = e.data.value; break;
+            case 'GEAR_DETAIL': GEAR_DETAIL = e.data.value; break;
+            case 'CENTER_X': HERO_CENTER_X = e.data.value; resize(); buildGearSystem(); break;
+            case 'CENTER_Y': HERO_CENTER_Y = e.data.value; resize(); buildGearSystem(); break;
+            case 'SCALE': HERO_SCALE = e.data.value; resize(); buildGearSystem(); break;
+          }
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
