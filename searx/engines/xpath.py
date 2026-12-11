@@ -157,6 +157,17 @@ headers = {}
 '''Some engines might offer different result based headers.  Possible use-case:
 To set header to moderate.'''
 
+impersonate = ''
+'''Browser the HTTP client impersonates (TLS fingerprint and default headers),
+e.g. ``firefox``, or ``none`` to disable impersonation.  If empty, the
+network's default (``chrome``) is used.  Some sites drop requests with the
+default fingerprint:
+
+.. code:: yaml
+
+    impersonate: firefox
+'''
+
 method = 'GET'
 '''Some engines might require to do POST requests for search.'''
 
@@ -270,6 +281,9 @@ def request(query, params):
 
     params['soft_max_redirects'] = soft_max_redirects
     params['raise_for_httperror'] = False
+
+    if impersonate:
+        params['impersonate'] = impersonate
 
     return params
 
