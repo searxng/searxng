@@ -371,33 +371,41 @@ def dict_subset(dictionary: MutableMapping[t.Any, t.Any], properties: set[str]) 
     return {k: dictionary[k] for k in properties if k in dictionary}
 
 
-def humanize_bytes(size: int | float, precision: int = 2):
-    """Determine the *human readable* value of bytes on 1024 base (1KB=1024B)."""
-    s = ['B ', 'KB', 'MB', 'GB', 'TB']
+ByteUnits = t.Literal["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB", "RiB", "QiB"]
+BYTE_UNITS: tuple[str, ...] = t.get_args(ByteUnits)
 
-    x = len(s)
+
+def humanize_bytes(size: int | float, precision: int = 2):
+    """Determine the *human readable* value of bytes on 1024 base (IEC_: 1KiB=1024B ).
+
+    .. _IEC: https://en.wikipedia.org/wiki/Byte#Binary_prefixes
+    """
+    x = len(BYTE_UNITS) - 1
     p = 0
-    while size > 1024 and p < x:
+    while size >= 1024 and p < x:
         p += 1
         size = size / 1024.0
-    return "%.*f %s" % (precision, size, s[p])
+    return "%.*f %s" % (precision, size, BYTE_UNITS[p])
+
+
+NumberUnits = t.Literal["", "K", "M", "G", "T", "P", "E", "Z", "Y", "R", "Q"]
+NUMBER_UNITS: tuple[str, ...] = t.get_args(NumberUnits)
 
 
 def humanize_number(size: int | float, precision: int = 0):
     """Determine the *human readable* value of a decimal number."""
-    s = ['', 'K', 'M', 'B', 'T']
 
-    x = len(s)
+    q = len(NUMBER_UNITS) - 1
     p = 0
-    while size > 1000 and p < x:
+    while size >= 1000 and p < q:
         p += 1
         size = size / 1000.0
-    return "%.*f%s" % (precision, size, s[p])
+    return "%.*f%s" % (precision, size, NUMBER_UNITS[p])
 
 
 def convert_str_to_int(number_str: str) -> int:
     """Convert number_str to int or 0 if number_str is not a number."""
-    if number_str.isdigit():
+    if number_str.isdecimal():
         return int(number_str)
     return 0
 
