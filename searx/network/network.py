@@ -273,6 +273,7 @@ class Network:
         was_disconnected = False
         do_raise_for_httperror = Network.extract_do_raise_for_httperror(kwargs)
         kwargs_clients = Network.extract_kwargs_clients(kwargs)
+        self._logger.debug("curl_cffi client: %s", kwargs_clients)
         while retries >= 0:  # pragma: no cover
             client = await self.get_client(**kwargs_clients)
             try:
