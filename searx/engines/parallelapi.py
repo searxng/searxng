@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Engine to search using the official `Parallel Search API`_. Parallel is a
+web search API built for AI agents.
+
+.. _Parallel Search API: https://docs.parallel.ai/api-reference/search/web
+
+Configuration
+=============
+
+The engine has the following mandatory setting:
+
+- :py:obj:`api_key`
+
+You can create an API key in the `Parallel platform <https://platform.parallel.ai>`_.
+
+Optional settings are:
+
+- :py:obj:`mode`
+- :py:obj:`results_per_page`
+- :py:obj:`excerpt_chars_per_result`
+
+.. code:: yaml
+
+  - name: parallelapi
+    engine: parallelapi
+    shortcut: par
+    api_key: "..."
+    mode: fast
+    results_per_page: 10
+    excerpt_chars_per_result: 500
+    inactive: false
+
+The API supports time ranges and region-aware results. It has no SafeSearch
+option.
+"""
+
+import datetime as dt
+import typing as t
+
+from dateutil import parser
+
+from searx.exceptions import SearxEngineAPIException
+from searx.locales import get_locale
+from searx.result_types import EngineResults
+from searx.utils import html_to_text, markdown_to_text
+
+if t.TYPE_CHECKING:
+    from searx.extended_types import SXNG_Response
+    from searx.search.processors import OnlineParams
+
+# Copied from: https://docs.parallel.ai/api-reference/search/web#body-mode-one-of-0
+Mode = t.Literal["turbo", "fast", "basic", "advanced"]
+
+about = {
+    "website": "https://parallel.ai",
+    "wikidata_id": None,
+    "official_api_documentation": "https://docs.parallel.ai/api-reference/search/web",
+    "use_official_api": True,
+    "require_api_key": True,
+    "results": "JSON",
+}
+
+api_key: str = ""
+"""API key for the Parallel Search API (required)."""
+
+categories = ["general", "web"]
+time_range_support = True
+
+time_delta_dict = {
+    "day": dt.timedelta(days=1),
+    "week": dt.timedelta(weeks=1),
+    "month": dt.timedelta(days=30),
+    "year": dt.timedelta(days=365),
+}
+
+base_url = "https://api.parallel.ai/v1/search"
+
+MAX_RESULTS_PER_PAGE = 20
+"""Max value for ``max_results``. See https://docs.parallel.ai/search/advanced-search-settings#fields"""
+
+mode: Mode = "fast"
+"""Search mode, see the `modes documentation <https://docs.parallel.ai/search/modes#available-modes>`_.
+
+Note: ``advanced`` is the API default but it's slow (~3 seconds) and costs more
+per request. ``fast`` takes ~700ms is cheaper, hence it is the default for SearXNG.
+"""
+
+results_per_page: int = 10
+"""See https://docs.parallel.ai/search/advanced-search-settings#fields"""
+
+excerpt_chars_per_result: int = 500
+"""Rough number of excerpt characters to request per result, default is 500.
+
+Note: The API actually takes (``max_chars_total`` in the `request body
+<https://docs.parallel.ai/api-reference/search/web>`_). It gets shared across
+all results so this is more of a 'target' value rather than the actual $ of characters you'll get."""
+
+
+def setup(_: dict[str, t.Any]) -> bool | None:
+    if not api_key:
+        raise SearxEngineAPIException("No API key provided")
+    if not 1 <= results_per_page <= MAX_RESULTS_PER_PAGE:
+        raise ValueError(f"results_per_page must be between 1 and {MAX_RESULTS_PER_PAGE}")
+    if mode not in t.get_args(Mode):
+        raise ValueError(f"Unsupported mode: {mode}")
+    if excerpt_chars_per_result < 1:
+        raise ValueError("excerpt_chars_per_result must be at least 1")
+    return True
+
+
+def _advanced_settings(params: "OnlineParams") -> dict[str, t.Any]:
+    settings: dict[str, t.Any] = {"max_results": results_per_page}
+
+    if time_range := params["time_range"]:
+        # See https://docs.parallel.ai/resources/source-policy#configuration
+        after_date = dt.datetime.now(dt.UTC).date() - time_delta_dict[time_range]
+        settings["source_policy"] = {"after_date": after_date.isoformat()}
+
+    # Note: Parallel nly supports a subset of countries. Unrecognized values just get ignored.
+    # See https://docs.parallel.ai/search/advanced-search-settings#supported-locations
+    locale = get_locale(params["searxng_locale"])
+    if locale and locale.territory:
+        settings["location"] = locale.territory.lower()
+
+    return settings
+
+
+def request(query: str, params: "OnlineParams") -> None:
+    """Create the API request."""
+    # Note: The API also takes an `objective` that we don't use. Parallel's docs
+    # say NOT to make it the same as the query (which is all we have), but it
+    # could be worth exploring in the future.
+    # See https://docs.parallel.ai/search/evaluating-search#common-pitfalls
+    params["url"] = base_url
+    params["method"] = "POST"
+    params["headers"]["x-api-key"] = api_key
+    params["json"] = {
+        "search_queries": [query],
+        "mode": mode,
+        "max_chars_total": results_per_page * excerpt_chars_per_result,
+        "advanced_settings": _advanced_settings(params),
+    }
+
+
+def _extract_published_date(value: str | None) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        return parser.parse(value)
+    except (parser.ParserError, OverflowError):
+        return None
+
+
+def response(resp: "SXNG_Response") -> EngineResults:
+    """Process the API response and return results."""
+    res = EngineResults()
+
+    # For easy reference, HTTP errors are mentioned at:
+    # https://docs.parallel.ai/resources/warnings-and-errors#error-reference
+    for result in resp.json().get("results", []):
+        url = result.get("url")
+        if not url:
+            continue
+
+        res.add(
+            res.types.MainResult(
+                url=url,
+                title=html_to_text(result.get("title") or url),
+                content=markdown_to_text("\n\n".join(result.get("excerpts") or [])),
+                publishedDate=_extract_published_date(result.get("publish_date")),
+            )
+        )
+
+    return res
