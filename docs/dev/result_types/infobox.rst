@@ -33,9 +33,9 @@ attributes: :py:class:`List <list>`\ [\ :py:class:`dict`\ ]
 
   - value :py:class:`str`: (mandatory)
 
-  - image :py:class:`List <list>`\ [\ :py:class:`dict`\ ] (optional)
+  - image :py:class:`dict` (optional)
 
-    A list of images.  An *image* is a dictionary with keys:
+    An *image* is a dictionary with keys:
 
     - src :py:class:`str`: URL of an image/thumbnail (mandatory)
     - alt :py:class:`str`: alternative text for the image (mandatory)

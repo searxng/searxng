@@ -22,6 +22,8 @@ from collections.abc import Callable
 
 import msgspec
 
+from searx.urltype import URLType
+from searx.image import ImageURL
 from ._base import MainResult, Result, log, LegacyResult
 
 MimeSubType = t.Literal["png", "svg+xml", "jpeg", "bmp", "x-icon", "tiff"]
@@ -39,7 +41,7 @@ MIMESUB: dict[MimeSubType, str] = {
 class ImageRef(msgspec.Struct, kw_only=True):
     """Reference to an (alternative) image format"""
 
-    url: str
+    url: str | ImageURL
     """URL of the image reference."""
 
     subtype: MimeSubType
@@ -54,6 +56,18 @@ class ImageRef(msgspec.Struct, kw_only=True):
     def __post_init__(self):
         if not self.label:
             self.label = MIMESUB.get(self.subtype, self.subtype.upper())
+        if self.url and isinstance(self.url, str):
+            self.url = ImageURL(url=self.url)
+
+    @property
+    def urltype(self) -> URLType | None:
+        """Returns :py:obj:`ImageURL` of the ``url`` property, if unset ``None``."""
+        if not self.url:
+            return None
+        if not isinstance(self.url, URLType):
+            # even though this condition will never be true
+            self.url = ImageURL(url=self.url)
+        return self.url
 
 
 @t.final
@@ -66,7 +80,7 @@ class Image(MainResult, kw_only=True):
 
     template: str = "images.html"
 
-    thumbnail_src: str = ""
+    thumbnail_src: str | ImageURL = ""
     """URL of a preview of the image."""
 
     resolution: str = ""
@@ -90,7 +104,7 @@ class Image(MainResult, kw_only=True):
 
         if not self.img_format:
             # automatically guess the image format based on the path of the image
-            mimetype = mimetypes.guess_type(self.img_src)[0]
+            mimetype = mimetypes.guess_type(str(self.img_src))[0]
             if mimetype:
                 subtype = mimetype.split("/")[-1]
                 if subtype in MIMESUB:
@@ -98,25 +112,36 @@ class Image(MainResult, kw_only=True):
                 else:
                     self.img_format = subtype.upper()
 
+    def normalize_result_fields(self):
+        super().normalize_result_fields()
+        if self.thumbnail_src and not isinstance(self.thumbnail_src, URLType):
+            self.thumbnail_src = ImageURL(url=self.thumbnail_src)
+
     def filter_urls(self, filter_func: "Callable[[Result | LegacyResult, str, str], str | bool ]"):
 
-        for _ref in self.formats[:]:
-            _name = f"Image.formats:{_ref.label}"
+        for image_ref in self.formats[:]:
+            if not image_ref.urltype:
+                continue
+            name = f"Image.formats:{image_ref.label}"
             try:
-                _url = filter_func(self, _name, _ref.url)
+                new_url = filter_func(self, name, image_ref.urltype.url)
             except Exception as exc:  # pylint: disable=broad-exception-caught
-                # pylint: disable=no-member
-                _tb: types.TracebackType = exc.__traceback__.tb_next.tb_next  # type: ignore
-                _fn = _tb.tb_frame.f_code.co_filename
-                _lno = _tb.tb_lineno
-                log.error("filter_urls: [%s] ignore %s from callback %s:%s", _name, repr(exc), _fn, _lno)
+                tb: types.TracebackType = exc.__traceback__.tb_next.tb_next  # type: ignore
+                log.error(
+                    "filter_urls - %s - ignore %s from callback: %s:%s)",
+                    name,
+                    repr(exc),
+                    tb.tb_frame.f_code.co_filename,
+                    tb.tb_lineno,
+                )
                 continue
 
-            if isinstance(_url, str):
-                log.debug("filter_urls: [%s] URL %s -> %s", _name, _ref.url, _url)
-                _ref.url = _url
-            elif not _url:
-                log.debug("filter_urls: [%s] drop ref %s", _name, _ref)
-                self.formats.remove(_ref)
+            if not new_url:
+                log.debug("filter_urls: drop field %s URL %s", name, image_ref.urltype)
+                self.formats.remove(image_ref)
+
+            elif isinstance(new_url, str):
+                log.debug("filter_urls: modify field %s URL %s -> %s", name, image_ref.urltype, new_url)
+                image_ref.urltype.set_url(new_url)
 
         return super().filter_urls(filter_func)

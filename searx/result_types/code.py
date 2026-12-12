@@ -103,7 +103,14 @@ class Code(MainResult, kw_only=True):
         <Result.__eq__>` objects are equal, when the hash values of both objects
         are equal.
         """
-        return hash(f"{self.url} {self.codelines}")
+        if not self.urltype:
+            raise ValueError(f"missing a value in field 'url': {self}")
+        url = self.urltype.parse_url()
+        return hash(
+            f"{self.template}"
+            + f"|{url.netloc}|{url.path}|{url.params}|{url.query}|{url.fragment}"
+            + f"|{self.codelines}"
+        )
 
     def get_lexer(self):
         if self.code_language != "<guess>":
@@ -146,7 +153,7 @@ class Code(MainResult, kw_only=True):
 
             # Wrap the code inside <pre> blocks using <code>, as recommended by
             # the HTML5 specification (default is False).  Do we need this?
-            kwargs["wrapcode"] = kwargs.get("wrapcode", True)
+            kwargs["wrapcode"] = kwargs.get("wrapcode", True)  # pyright: ignore[reportUnknownMemberType]
 
             html_code_blocks.append(
                 highlight(

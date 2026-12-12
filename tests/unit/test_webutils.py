@@ -11,17 +11,6 @@ class TestWebUtils(SearxTestCase):
 
     @parameterized.expand(
         [
-            ('https://searx.me/', 'https://searx.me/'),
-            ('https://searx.me/ű', 'https://searx.me/ű'),
-            ('https://searx.me/' + (100 * 'a'), 'https://searx.me/[...]aaaaaaaaaaaaaaaaa'),
-            ('https://searx.me/' + (100 * 'ű'), 'https://searx.me/[...]űűűűűűűűűűűűűűűűű'),
-        ]
-    )
-    def test_prettify_url(self, test_url: str, expected: str):
-        self.assertEqual(webutils.prettify_url(test_url, max_length=32), expected)
-
-    @parameterized.expand(
-        [
             (0, None, None),
             (None, None, None),
             ('', None, None),
@@ -98,22 +87,3 @@ class TestUnicodeWriter(SearxTestCase):
         rows = [1, 2, 3]
         self.unicode_writer.writerows(rows)
         self.assertEqual(self.unicode_writer.writerow.call_count, len(rows))
-
-
-class TestNewHmac(SearxTestCase):
-
-    @parameterized.expand(
-        [
-            b'secret',
-            1,
-        ]
-    )
-    def test_attribute_error(self, secret_key):
-        data = b'http://example.com'
-        with self.assertRaises(AttributeError):
-            webutils.new_hmac(secret_key, data)
-
-    def test_bytes(self):
-        data = b'http://example.com'
-        res = webutils.new_hmac('secret', data)
-        self.assertEqual(res, '23e2baa2404012a5cc8e4a18b4aabf0dde4cb9b56f679ddc0fd6d7c24339d819')

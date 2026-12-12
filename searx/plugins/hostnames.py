@@ -100,7 +100,6 @@ from searx import settings
 from searx.result_types._base import MainResult, LegacyResult
 from searx.settings_loader import get_yaml_cfg
 from searx.plugins import Plugin, PluginInfo
-
 from ._core import log
 
 if t.TYPE_CHECKING:
@@ -110,16 +109,19 @@ if t.TYPE_CHECKING:
     from searx.result_types import Result
     from searx.plugins import PluginCfg
 
-REPLACE: dict[re.Pattern, str] = {}
-REMOVE: set = set()
-HIGH: set = set()
-LOW: set = set()
+REPLACE: dict[re.Pattern[str], str] = {}
+REMOVE: set[re.Pattern[str]] = set()
+HIGH: set[re.Pattern[str]] = set()
+LOW: set[re.Pattern[str]] = set()
+
+CfgType = str | list[str] | dict[str, str]
 
 
+@t.final
 class SXNGPlugin(Plugin):
     """Rewrite hostnames, remove results or prioritize them."""
 
-    id = "hostnames"
+    id: str = "hostnames"
 
     def __init__(self, plg_cfg: "PluginCfg") -> None:
         super().__init__(plg_cfg)
@@ -131,26 +133,22 @@ class SXNGPlugin(Plugin):
         )
 
     def on_result(self, request: "SXNG_Request", search: "SearchWithPlugins", result: "Result") -> bool:
+        url = result.urltype.parse_url() if result.urltype else None
+        if url:
+            for pattern in REMOVE:
+                if pattern.search(url.netloc):
+                    return False
 
-        for pattern in REMOVE:
-            if result.parsed_url and pattern.search(result.parsed_url.netloc):
-                # if the link (parsed_url) of the result match, then remove the
-                # result from the result list, in any other case, the result
-                # remains in the list / see final "return True" below.
-                # log.debug("FIXME: remove [url/parsed_url] %s %s", pattern.pattern, result.url)
-                return False
+            if isinstance(result, (MainResult, LegacyResult)):
+                for pattern in LOW:
+                    if pattern.search(url.netloc):
+                        result.priority = "low"
+
+                for pattern in HIGH:
+                    if pattern.search(url.netloc):
+                        result.priority = "high"
 
         result.filter_urls(filter_url_field)
-
-        if isinstance(result, (MainResult, LegacyResult)):
-            for pattern in LOW:
-                if result.parsed_url and pattern.search(result.parsed_url.netloc):
-                    result.priority = "low"
-
-            for pattern in HIGH:
-                if result.parsed_url and pattern.search(result.parsed_url.netloc):
-                    result.priority = "high"
-
         return True
 
     def init(self, app: "flask.Flask") -> bool:  # pylint: disable=unused-argument
@@ -160,33 +158,36 @@ class SXNGPlugin(Plugin):
             # Remove plugin, if there isn't a "hostnames:" setting
             return False
 
-        REPLACE = self._load_regular_expressions("replace") or {}  # type: ignore
-        REMOVE = self._load_regular_expressions("remove") or set()  # type: ignore
-        HIGH = self._load_regular_expressions("high_priority") or set()  # type: ignore
-        LOW = self._load_regular_expressions("low_priority") or set()  # type: ignore
+        REPLACE = self._load_regular_expressions("replace") or {}  # pyright: ignore[reportAssignmentType]
+        REMOVE = self._load_regular_expressions("remove") or set()  # pyright: ignore[reportAssignmentType]
+        HIGH = self._load_regular_expressions("high_priority") or set()  # pyright: ignore[reportAssignmentType]
+        LOW = self._load_regular_expressions("low_priority") or set()  # pyright: ignore[reportAssignmentType]
 
         return True
 
-    def _load_regular_expressions(self, settings_key) -> dict[re.Pattern, str] | set | None:
-        setting_value = settings.get(self.id, {}).get(settings_key)
-
-        if not setting_value:
+    def _load_regular_expressions(self, name: str) -> dict[re.Pattern[str], str] | set[re.Pattern[str]] | None:
+        val: CfgType = settings.get(self.id, {}).get(name)  # pyright: ignore[reportAny]
+        if not val:
             return None
 
         # load external file with configuration
-        if isinstance(setting_value, str):
-            setting_value = get_yaml_cfg(setting_value)
+        if isinstance(val, str):
+            val = t.cast(dict[str, str], get_yaml_cfg(val))
 
-        if isinstance(setting_value, list):
-            return {re.compile(r) for r in setting_value}
+        if isinstance(val, list):
+            return {re.compile(r) for r in val}
 
-        if isinstance(setting_value, dict):
-            return {re.compile(p): r for (p, r) in setting_value.items()}
+        if isinstance(val, dict):
+            return {re.compile(p): r for (p, r) in val.items()}
 
-        return None
+        return None  # pyright: ignore[reportUnreachable]
 
 
-def filter_url_field(result: "Result|LegacyResult", field_name: str, url_src: str) -> bool | str:
+def filter_url_field(
+    result: "Result|LegacyResult",  # pyright: ignore[reportUnusedParameter]
+    field_name: str,
+    url_src: str,
+) -> bool | str:
     """Returns bool ``True`` to use URL unchanged (``False`` to ignore URL).
     If URL should be modified, the returned string is the new URL to use."""
 

@@ -4,7 +4,7 @@
     <ul class="wrapper">
       {%- for suggestion in suggestions -%}
       <li><form method="{{ method }}" action="{{ url_for('search') }}">
-          <input type="hidden" name="q" value="{{ suggestion.url }}">
+          <input type="hidden" name="q" value="{{ suggestion.urltype | string }}">
           {%- for category in selected_categories -%}
             <input type="hidden" name="category_{{ category }}" value="1">
           {%- endfor -%}

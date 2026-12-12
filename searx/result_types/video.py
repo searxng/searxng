@@ -12,8 +12,9 @@ template.
 __all__ = ["Video"]
 
 import typing as t
+import urllib.parse
 
-from searx.utils import get_embedded_stream_url
+from searx.urltype import URLType
 from ._base import MainResult
 
 
@@ -27,4 +28,77 @@ class Video(MainResult, kw_only=True):
         super().__post_init__()
 
         if self.url and not self.iframe_src:
-            self.iframe_src = get_embedded_stream_url(self.url)
+            self.iframe_src = URLType(url=get_embedded_stream_url(str(self.url)))
+
+
+def get_embedded_stream_url(url: str) -> str:
+    """Converts a standard video URL into its embed format.
+
+    Supported services include:
+
+    - Youtube
+    - Facebook
+    - Instagram
+    - TikTok
+    - Dailymotion
+    - Bilibili
+
+    The function is suitable for the field :obj:`MainResult.iframe_src
+    <searx.result_types.MainResult.iframe_src>`.  If ``url`` is not from one of
+    the supported services, an empty string is returned.
+    """
+    parsed_url = urllib.parse.urlparse(url)
+    iframe_src = ""
+
+    # YouTube
+    if parsed_url.netloc in ["www.youtube.com", "youtube.com"] and parsed_url.path == "/watch" and parsed_url.query:
+        video_id = urllib.parse.parse_qs(parsed_url.query).get("v", [])
+        if video_id:
+            iframe_src = "https://www.youtube-nocookie.com/embed/" + video_id[0]
+
+    # Facebook
+    elif parsed_url.netloc in ["www.facebook.com", "facebook.com"]:
+        encoded_href = urllib.parse.urlencode({"href": url})
+        iframe_src = "https://www.facebook.com/plugins/video.php?allowfullscreen=true&" + encoded_href
+
+    # Instagram
+    elif parsed_url.netloc in ["www.instagram.com", "instagram.com"] and parsed_url.path.startswith("/p/"):
+        if parsed_url.path.endswith("/"):
+            iframe_src = url + "embed"
+        else:
+            iframe_src = url + "/embed"
+
+    # TikTok
+    elif (
+        parsed_url.netloc in ["www.tiktok.com", "tiktok.com"]
+        and parsed_url.path.startswith("/@")
+        and "/video/" in parsed_url.path
+    ):
+        path_parts = parsed_url.path.split("/video/")
+        video_id = path_parts[1]
+        iframe_src = "https://www.tiktok.com/embed/" + video_id
+
+    # Dailymotion
+    elif parsed_url.netloc in ["www.dailymotion.com", "dailymotion.com"] and parsed_url.path.startswith("/video/"):
+        path_parts = parsed_url.path.split("/")
+        if len(path_parts) == 3:
+            video_id = path_parts[2]
+            iframe_src = "https://www.dailymotion.com/embed/video/" + video_id
+
+    # Bilibili
+    elif parsed_url.netloc in ["www.bilibili.com", "bilibili.com"] and parsed_url.path.startswith("/video/"):
+        path_parts = parsed_url.path.split("/")
+
+        video_id = path_parts[2]
+        param_key = None
+        if video_id.startswith("av"):
+            video_id = video_id[2:]
+            param_key = "aid"
+        elif video_id.startswith("BV"):
+            param_key = "bvid"
+
+        iframe_src = (
+            f"https://player.bilibili.com/player.html?{param_key}={video_id}&high_quality=1&autoplay=false&danmaku=0"
+        )
+
+    return iframe_src

@@ -1,5 +1,5 @@
 {%- from 'simple/macros.html' import result_header, result_sub_header, result_sub_footer, result_footer with context -%}
-{{ result_header(result, favicons, image_proxify) -}}
+{{ result_header(result, favicons) -}}
 
 {%- if result.content -%}<p class="content">{{- result.content|safe -}}</p>{%- endif -%}
 <div class="attributes">{{- '' -}}
@@ -22,7 +22,7 @@
   {%- if result.publishedDate -%}
     <div class="result_pubdate">{{- '' -}}
       <span>{{ _('Updated at') }}:</span>{{- '' -}}
-      <span><time datetime="{{ result.pubdate }}">{{ result.publishedDate }}</time></span>{{- '' -}}
+      <span><time datetime="{{ publishedDate.strftime('%Y-%m-%d %H:%M:%S%z') }}">{{ result.publishedDate }}</time></span>{{- '' -}}
     </div>
   {%- endif -%}
   {%- if result.tags -%}

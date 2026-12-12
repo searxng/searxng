@@ -1,8 +1,8 @@
 <span>{{ answer.answer }}</span>
-{%- if answer.url -%}
-  <a href="{{ answer.url }}" class="answer-url"
+{%- if answer.urltype -%}
+  <a href="{{ answer.urltype | string }}" class="answer-url"
      {%- if results_on_new_tab %} target="_blank" rel="noopener noreferrer"
      {%- else -%} rel="noreferrer"
      {%- endif -%}
-     >{{ urlparse(answer.url).hostname }}</a>
+     >{{ answer.urltype.parse_url().hostname }}</a>
 {% endif -%}

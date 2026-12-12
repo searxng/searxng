@@ -12,14 +12,14 @@ import string
 import types
 
 import typing as t
-from collections.abc import MutableMapping, Callable
+from collections.abc import Callable
 
 from numbers import Number
 from os.path import splitext, join
 from random import choice
 from html.parser import HTMLParser
 from html import escape
-from urllib.parse import urljoin, urlparse, parse_qs, urlencode
+from urllib.parse import urljoin, urlparse
 from datetime import timedelta
 from time import sleep
 from markdown_it import MarkdownIt
@@ -359,18 +359,6 @@ def extract_url(xpath_results: list[ElementType] | ElementType | str | Number | 
     raise ValueError('URL not found')
 
 
-def dict_subset(dictionary: MutableMapping[t.Any, t.Any], properties: set[str]) -> MutableMapping[str, t.Any]:
-    """Extract a subset of a dict
-
-    Examples:
-        >>> dict_subset({'A': 'a', 'B': 'b', 'C': 'c'}, ['A', 'C'])
-        {'A': 'a', 'C': 'c'}
-        >>> >> dict_subset({'A': 'a', 'B': 'b', 'C': 'c'}, ['A', 'D'])
-        {'A': 'a'}
-    """
-    return {k: dictionary[k] for k in properties if k in dictionary}
-
-
 def humanize_bytes(size: int | float, precision: int = 2):
     """Determine the *human readable* value of bytes on 1024 base (1KB=1024B)."""
     s = ['B ', 'KB', 'MB', 'GB', 'TB']
@@ -616,79 +604,6 @@ def eval_xpath_getindex(
         # xpath_spec
         raise SearxEngineXPathException(xpath_spec, 'index ' + str(index) + ' not found')
     return default
-
-
-def get_embedded_stream_url(url: str) -> str:
-    """Converts a standard video URL into its embed format.
-
-    Supported services include:
-
-    - Youtube
-    - Facebook
-    - Instagram
-    - TikTok
-    - Dailymotion
-    - Bilibili
-
-    The function is suitable for the field :obj:`MainResult.iframe_src
-    <searx.result_types.MainResult.iframe_src>`.  If ``url`` is not from one of
-    the supported services, an empty string is returned.
-    """
-    parsed_url = urlparse(url)
-    iframe_src = ""
-
-    # YouTube
-    if parsed_url.netloc in ['www.youtube.com', 'youtube.com'] and parsed_url.path == '/watch' and parsed_url.query:
-        video_id = parse_qs(parsed_url.query).get('v', [])
-        if video_id:
-            iframe_src = 'https://www.youtube-nocookie.com/embed/' + video_id[0]
-
-    # Facebook
-    elif parsed_url.netloc in ['www.facebook.com', 'facebook.com']:
-        encoded_href = urlencode({'href': url})
-        iframe_src = 'https://www.facebook.com/plugins/video.php?allowfullscreen=true&' + encoded_href
-
-    # Instagram
-    elif parsed_url.netloc in ['www.instagram.com', 'instagram.com'] and parsed_url.path.startswith('/p/'):
-        if parsed_url.path.endswith('/'):
-            iframe_src = url + 'embed'
-        else:
-            iframe_src = url + '/embed'
-
-    # TikTok
-    elif (
-        parsed_url.netloc in ['www.tiktok.com', 'tiktok.com']
-        and parsed_url.path.startswith('/@')
-        and '/video/' in parsed_url.path
-    ):
-        path_parts = parsed_url.path.split('/video/')
-        video_id = path_parts[1]
-        iframe_src = 'https://www.tiktok.com/embed/' + video_id
-
-    # Dailymotion
-    elif parsed_url.netloc in ['www.dailymotion.com', 'dailymotion.com'] and parsed_url.path.startswith('/video/'):
-        path_parts = parsed_url.path.split('/')
-        if len(path_parts) == 3:
-            video_id = path_parts[2]
-            iframe_src = 'https://www.dailymotion.com/embed/video/' + video_id
-
-    # Bilibili
-    elif parsed_url.netloc in ['www.bilibili.com', 'bilibili.com'] and parsed_url.path.startswith('/video/'):
-        path_parts = parsed_url.path.split('/')
-
-        video_id = path_parts[2]
-        param_key = None
-        if video_id.startswith('av'):
-            video_id = video_id[2:]
-            param_key = 'aid'
-        elif video_id.startswith('BV'):
-            param_key = 'bvid'
-
-        iframe_src = (
-            f'https://player.bilibili.com/player.html?{param_key}={video_id}&high_quality=1&autoplay=false&danmaku=0'
-        )
-
-    return iframe_src
 
 
 def _j2p_process_escape(match: re.Match[str]) -> str:

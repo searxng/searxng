@@ -406,7 +406,6 @@ def response(resp):
         return results
 
     json = loads(resp.text)
-    is_onion = 'onions' in categories
 
     if results_query:
         rs = query(json, results_query)  # pylint: disable=invalid-name
@@ -420,9 +419,6 @@ def response(resp):
         tmp_result = extract_response_info(result)
         if not tmp_result:
             continue
-
-        if is_onion:
-            tmp_result['is_onion'] = True
 
         results.append(tmp_result)
 
