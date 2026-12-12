@@ -377,7 +377,7 @@ def humanize_bytes(size: int | float, precision: int = 2):
 
     x = len(s)
     p = 0
-    while size > 1024 and p < x:
+    while size > 1024 and p < x - 1:
         p += 1
         size = size / 1024.0
     return "%.*f %s" % (precision, size, s[p])
@@ -389,7 +389,7 @@ def humanize_number(size: int | float, precision: int = 0):
 
     x = len(s)
     p = 0
-    while size > 1000 and p < x:
+    while size > 1000 and p < x - 1:
         p += 1
         size = size / 1000.0
     return "%.*f%s" % (precision, size, s[p])
@@ -397,7 +397,7 @@ def humanize_number(size: int | float, precision: int = 0):
 
 def convert_str_to_int(number_str: str) -> int:
     """Convert number_str to int or 0 if number_str is not a number."""
-    if number_str.isdigit():
+    if number_str.isdecimal():
         return int(number_str)
     return 0
 

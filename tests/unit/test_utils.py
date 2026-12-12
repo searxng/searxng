@@ -113,6 +113,28 @@ class TestUtils(SearxTestCase):
         self.assertIsInstance(utils.html_to_text(html_str), str)
         self.assertEqual(utils.html_to_text(html_str), "Test text")
 
+    @parameterized.expand(
+        [
+            (1536, "1.50 KB"),
+            (2 * 1024**5, "2048.00 TB"),
+        ]
+    )
+    def test_humanize_bytes(self, size, expected):
+        self.assertEqual(utils.humanize_bytes(size), expected)
+
+    @parameterized.expand(
+        [
+            (1200, "1K"),
+            (2 * 1000**5, "2000T"),
+        ]
+    )
+    def test_humanize_number(self, size, expected):
+        self.assertEqual(utils.humanize_number(size), expected)
+
+    def test_convert_str_to_int(self):
+        self.assertEqual(utils.convert_str_to_int("42"), 42)
+        self.assertEqual(utils.convert_str_to_int("²"), 0)
+
 
 class TestXPathUtils(SearxTestCase):  # pylint: disable=missing-class-docstring
     TEST_DOC = """<ul>
