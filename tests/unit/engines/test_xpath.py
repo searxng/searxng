@@ -56,6 +56,46 @@ class TestXpathEngine(SearxTestCase):
         self.assertIn('url', params)
         self.assertEqual('https://url.com/q=test_query&p=1', params['url'])
 
+    def test_request_impersonate(self):
+        xpath.search_url = 'https://url.com/{query}'
+        xpath.paging = False
+
+        def _request():
+            dicto = defaultdict(dict)
+            dicto['language'] = 'all'
+            dicto['pageno'] = 1
+            return xpath.request('test_query', dicto)
+
+        # default: leave the choice to the network layer
+        self.assertNotIn('impersonate', _request())
+
+        try:
+            xpath.impersonate = 'firefox'
+            self.assertEqual('firefox', _request()['impersonate'])
+        finally:
+            xpath.impersonate = ''
+
+    def test_load_engine_impersonate(self):
+        # pylint: disable=import-outside-toplevel
+        from searx.engines import load_engine
+
+        engine_setting = {
+            'name': 'xpath impersonate test',
+            'engine': 'xpath',
+            'shortcut': 'xpit',
+            'search_url': 'https://url.com/{query}',
+            'url_xpath': '//a/@href',
+            'title_xpath': '//a',
+            'content_xpath': '//p',
+        }
+        # the option is not required: an engine without it must still load
+        engine = load_engine(dict(engine_setting))
+        self.assertIsNotNone(engine)
+
+        engine = load_engine(dict(engine_setting, impersonate='firefox'))
+        self.assertIsNotNone(engine)
+        self.assertEqual('firefox', engine.impersonate)
+
     def test_response(self):
         # without results_xpath
         xpath.url_xpath = '//div[@class="search_result"]//a[@class="result"]/@href'
