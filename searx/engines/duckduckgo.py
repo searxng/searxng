@@ -172,6 +172,7 @@ import re
 import typing as t
 
 import babel
+import curl_cffi
 
 from searx import locales
 from searx.enginelib import EngineCache
@@ -371,7 +372,11 @@ def request(query: str, params: "OnlineParams") -> None:
 
     # HTTP headers
     # ============
-
+    header_order = (
+        "Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,"
+        "Content-Type,Content-Length,Origin,Connection,Cookie,Upgrade-Insecure-Requests,"
+        "Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Sec-Fetch-User,Priority"
+    )
     params["impersonate"] = "firefox"
     params["headers"].update(
         {
@@ -381,8 +386,11 @@ def request(query: str, params: "OnlineParams") -> None:
             "Sec-Fetch-User": "?1",
             "Referer": ddg_url,
             "Content-Type": "application/x-www-form-urlencoded",
+            "Priority": "u=0, i",
         }
     )
+    params["headers"]["te"] = None  # pyright: ignore[reportArgumentType]
+    params["curl_options"] = {curl_cffi.CurlOpt.HTTPHEADER_ORDER: header_order}
 
     # DDG search form (POST data)
     # ===========================
@@ -427,13 +435,8 @@ def request(query: str, params: "OnlineParams") -> None:
         data["dc"] = offset + 1
         data["s"] = offset
 
-    if eng_region == "wt-wt":
-        # Put empty kl in form data if language/region set to all
-        # data["kl"] = ""
-        data["kl"] = "wt-wt"
-    else:
-        data["kl"] = eng_region
-        params["cookies"]["kl"] = eng_region
+    data["kl"] = eng_region
+    params["cookies"]["kl"] = eng_region
 
     t_range: str = time_range_dict.get(str(params["time_range"]), "")
     if t_range:
