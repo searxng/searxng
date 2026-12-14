@@ -27,11 +27,11 @@ jobs:
                github.event.pull_request.author_association)
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: "false"
 
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      - uses: actions/github-script@v9.0.0
         with:
           script: |
             const script = await import("${{ github.workspace }}/.github/scripts/aiPolicy.mjs")
