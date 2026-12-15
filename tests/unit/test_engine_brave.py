@@ -2,10 +2,12 @@
 # pylint: disable=missing-module-docstring,line-too-long
 
 import json
+import unittest
+from urllib.parse import parse_qs, urlparse
 
 from parameterized import parameterized
 
-from searx.engines import brave
+from searx.engines import brave, braveapi
 from tests import SearxTestCase
 
 
@@ -32,3 +34,40 @@ class BraveEngineTests(SearxTestCase):
         iife_object, _ = brave.extract_iife_object(js_code, iife_match)  # pyright: ignore[reportArgumentType]
         parsed = json.loads(iife_object)
         self.assertEqual(parsed, expected_output)
+
+
+class BraveApiEngineTests(unittest.TestCase):
+    '''Unit tests specific to the Brave API engine'''
+
+    @parameterized.expand(
+        [
+            ("day", "pd"),
+            ("week", "pw"),
+            ("month", "pm"),
+            ("year", "py"),
+        ]
+    )
+    def test_request_time_range_maps_to_freshness(self, time_range, expected_freshness):
+        params = {
+            "pageno": 1,
+            "time_range": time_range,
+            "safesearch": 0,
+            "headers": {},
+        }
+        braveapi.request("test query", params)  # pyright: ignore[reportArgumentType]
+        qs = parse_qs(urlparse(params["url"]).query)
+        self.assertEqual(qs.get("freshness"), [expected_freshness])
+        self.assertNotIn("time_range", qs)
+
+    def test_request_without_or_unknown_time_range_omits_freshness(self):
+        for time_range in ("", "unknown"):
+            params = {
+                "pageno": 1,
+                "time_range": time_range,
+                "safesearch": 0,
+                "headers": {},
+            }
+            braveapi.request("test query", params)  # pyright: ignore[reportArgumentType]
+            qs = parse_qs(urlparse(params["url"]).query)
+            self.assertNotIn("freshness", qs)
+            self.assertNotIn("time_range", qs)

@@ -60,8 +60,8 @@ results_per_page: int = 20
 base_url = "https://api.search.brave.com/res/v1/web/search"
 """Base URL for the Brave Search API."""
 
-time_range_map = {"day": "past_day", "week": "past_week", "month": "past_month", "year": "past_year"}
-"""Mapping of SearXNG time ranges to Brave API time ranges."""
+time_range_map = {"day": "pd", "week": "pw", "month": "pm", "year": "py"}
+"""Mapping of SearXNG time ranges to Brave API freshness values."""
 
 max_page = 10
 
@@ -82,8 +82,8 @@ def request(query: str, params: "OnlineParams") -> None:
     }
 
     # Apply time filter if specified
-    if params["time_range"]:
-        search_args["time_range"] = time_range_map.get(params["time_range"])
+    if params["time_range"] in time_range_map:
+        search_args["freshness"] = time_range_map[params["time_range"]]
 
     # Apply SafeSearch
     search_args["safesearch"] = safesearch_map.get(params["safesearch"], "off")
