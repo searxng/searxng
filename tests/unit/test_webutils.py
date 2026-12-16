@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring,disable=missing-class-docstring,invalid-name
 
+import os
+import tempfile
+
 import mock
 from parameterized.parameterized import parameterized
 from searx import webutils
@@ -8,6 +11,21 @@ from tests import SearxTestCase
 
 
 class TestWebUtils(SearxTestCase):
+
+    def test_get_result_templates_forward_slashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            template_dir = os.path.join(tmp, 'simple', 'result_templates')
+            os.makedirs(template_dir)
+            with open(os.path.join(template_dir, 'default.html'), 'w', encoding='utf-8') as f:
+                f.write('')
+            with open(os.path.join(tmp, 'simple', 'other.html'), 'w', encoding='utf-8') as f:
+                f.write('')
+            templates = webutils.get_result_templates(tmp)
+        # keys must use forward slashes on every platform, matching the
+        # template names Flask resolves (webapp.py)
+        self.assertIn('simple/result_templates/default.html', templates)
+        self.assertNotIn('simple\\result_templates\\default.html', templates)
+        self.assertNotIn('simple/other.html', templates)
 
     @parameterized.expand(
         [

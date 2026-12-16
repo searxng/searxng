@@ -203,7 +203,9 @@ def get_result_templates(templates_path):
         if directory.endswith('result_templates'):
             for filename in files:
                 f = os.path.join(directory[templates_path_length:], filename)
-                result_templates.add(f)
+                # normalize path separators so the keys are forward-slash on all
+                # platforms, matching the template names Flask resolves (webapp.py)
+                result_templates.add(f.replace(os.sep, '/'))
     return result_templates
 
 
