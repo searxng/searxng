@@ -9,6 +9,7 @@
     "build": "npm run build:icons && npm run build:vite",
     "build:icons": "node theme_icons.ts",
     "build:vite": "vite build",
+    "build:vite:watch": "vite build --watch",
     "clean": "rm -Rf node_modules",
     "fix": "npm run fix:stylelint && npm run fix:biome && npm run fix:package",
     "fix:biome": "biome check --write",
