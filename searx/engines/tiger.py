@@ -5,7 +5,6 @@
 """
 
 from json import loads
-import random
 from urllib.parse import urlencode
 
 import typing as t
@@ -59,15 +58,12 @@ def setup(engine_settings: dict[str, t.Any]) -> bool:
 def _obtain_session_code() -> tuple[str, str]:
     """The challenge works like this:
 
-    - We first generate 3 random numbers.
-    - Then we send them to /Human.svc/Make to get the operands (+, -) for the
-      math challenge (i.e. a simple calculation)
-    - Based on the operands, we calculate a result (usually done by the user by
-      hand)
+    - We send a request to /Human.svc/Make to get 2 operators Z1, Z2 (either "+" or "-")
+      and 3 operands M1, M2, M3 (usually numbers between 1 and 9).
+    - Based on the operands, we calculate the result (which would usually be done by
+      the website user by hand): result = M1 Z1 M2 Z2 M3 (e.g. ``9+3-5``).
     - We send the result of the math calculation to the server to obtain a
-      session "code" that has to be sent as cookie parameter for all searches
-
-    E.g., challenges look like ``19-3+5``.
+      session "Code" that has to be sent as cookie parameter for all searches.
     """
     cached_session = CACHE.get("session")
     if cached_session:
@@ -83,17 +79,10 @@ def _obtain_session_code() -> tuple[str, str]:
     for extra_param in ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION"):
         extra_data[extra_param] = doc.xpath(f"//input[@name='{extra_param}']/@value")[0]
 
-    # var z1 = Math.floor((Math.random() * 8) + 11);
-    # var z2 = Math.floor((Math.random() * 8) + 1);
-    # var z3 = Math.floor((Math.random() * 8) + 1);
-    num1 = random.randint(11, 19)
-    num2 = random.randint(1, 9)
-    num3 = random.randint(1, 9)
-
-    challenge = get(f"{base_url}/Services/Human.svc/Make?M1={num1}&M2={num2}&M3={num3}", cookies=challenge_page.cookies)
-    signs = loads(challenge.json()["d"])[0]
-    sign1 = signs["Z1"]
-    sign2 = signs["Z2"]
+    challenge = get(f"{base_url}/Services/Human.svc/Make", cookies=challenge_page.cookies)
+    inputs = loads(challenge.json()["d"])[0]
+    sign1, sign2 = inputs["Z1"], inputs["Z2"]
+    num1, num2, num3 = inputs["M1"], inputs["M2"], inputs["M3"]
 
     result = num1
     for num, sign in [(num2, sign1), (num3, sign2)]:
