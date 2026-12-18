@@ -2545,6 +2545,8 @@ engines:
     content_xpath: ./td[2]/small
     categories: onions
     enable_http: true
+    # the onion server drops requests with the default (chrome) fingerprint
+    impersonate: firefox
     shortcut: tch
 
   # TubeArchivist is a self-hosted Youtube archivist software.
