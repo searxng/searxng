@@ -224,14 +224,14 @@ def response(resp: "SXNG_Response") -> EngineResults:
             title = extract_text(eval_xpath_getindex(result, ".//a/h3", 0, default=None), allow_none=True)
         if not title:
             continue
-        content = extract_text(eval_xpath_getindex(result, './/div[contains(@class, "compText")]', 0))
+        content = extract_text(eval_xpath_getindex(result, './/div[contains(@class, "compText")]', 0, default=""))
         results.add(
             results.types.MainResult(
                 url=url,
                 # title sometimes contains HTML tags / see
                 # https://github.com/searxng/searxng/issues/3790
                 title=html_to_text(title),
-                content=html_to_text(content),
+                content=html_to_text(content),  # pyright: ignore[reportArgumentType]
             )
         )
 
