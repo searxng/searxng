@@ -59,6 +59,13 @@ either in the codebase or the development tooling, please open an issue with a
 proposal first. This way we can think together about the problem and probably
 come up with a better solution.
 
+Tests are only required for architectural changes in SearXNG's core, not for
+specific engine implementations as it's infeasible to maintain them.
+
+Please make sure to test all your changes by hand (i.e. by running SearXNG)
+before submitting a pull request. We (the reviewers) are not responsible for
+testing if your code works.
+
 Coding conventions and guidelines
 ---------------------------------
 
