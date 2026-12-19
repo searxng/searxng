@@ -78,7 +78,7 @@ def _weather_data(location: weather.GeoLocation, data: dict[str, t.Any]):
         condition=WEATHERKIT_TO_CONDITION[data["conditionCode"]],
         feels_like=weather.Temperature(val=data['temperatureApparent'], unit="°C"),
         wind_from=weather.Compass(data["windDirection"]),
-        wind_speed=weather.WindSpeed(val=data["windSpeed"], unit="mi/h"),
+        wind_speed=weather.WindSpeed(val=data["windSpeed"], unit="mph"),
         pressure=weather.Pressure(val=data["pressure"], unit="hPa"),
         humidity=weather.RelativeHumidity(data["humidity"] * 100),
         cloud_cover=data["cloudCover"] * 100,

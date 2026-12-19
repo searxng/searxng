@@ -135,8 +135,10 @@ ui:
   default_theme: simple
   # center the results ?
   center_alignment: false
-  # URL prefix of the internet archive, don't forget trailing slash (if needed).
-  # cache_url: "https://webcache.googleusercontent.com/search?q=cache:"
+  # Internet archive, use placeholder '{url}' for the archived URL. Set an empty
+  # string to disable the archive links.
+  # archive_url: "https://web.archive.org/web/{url}"
+  # archive_url: "https://archive.today/{url}"
   # Default interface locale - leave blank to detect from browser information or
   # use codes from the 'locales' config section
   default_locale: ""

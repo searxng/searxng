@@ -100,7 +100,7 @@ def response(resp):
         title = extract_text(eval_xpath(result, title_xpath))
         content = extract_text(eval_xpath(result, content_xpath))
 
-        results.append({'url': cleaned_url, 'title': title, 'content': content, 'is_onion': True})
+        results.append({'url': cleaned_url, 'title': title, 'content': content})
 
     # get spelling corrections
     for correction in eval_xpath_list(dom, correction_xpath):

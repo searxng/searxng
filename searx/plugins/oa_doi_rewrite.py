@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring
-import typing
+# pyright: reportAny=false
+import typing as t
 
 import re
-from urllib.parse import parse_qsl
+import urllib.parse
 
-from flask_babel import gettext
+from flask_babel import gettext  # pyright: ignore
 from searx import get_setting
 from searx.plugins import Plugin, PluginInfo
 from searx.extended_types import sxng_request
 
 from ._core import log
 
-if typing.TYPE_CHECKING:
+if t.TYPE_CHECKING:
     from searx.search import SearchWithPlugins
     from searx.extended_types import SXNG_Request
     from searx.result_types import Result, LegacyResult
@@ -23,26 +24,28 @@ def filter_url_field(result: "Result|LegacyResult", field_name: str, url_src: st
     """Returns bool ``True`` to use URL unchanged (``False`` to ignore URL).
     If URL should be modified, the returned string is the new URL to use."""
 
-    if field_name != "url":
-        return True  # use it unchanged
+    if field_name != "url" or not result.urltype:
+        return True  # use result unchanged
 
     resolver_url = get_doi_resolver()
     if not resolver_url:
-        return True  # use it unchanged
+        return True  # use result unchanged
 
-    doi = extract_doi(result.parsed_url)
+    doi = extract_doi(result.urltype.parse_url())
     if doi and len(doi) < 50:
         for suffix in ("/", ".pdf", ".xml", "/full", "/meta", "/abstract"):
             doi = doi.removesuffix(suffix)
         new_url = resolver_url + doi
         if "doi" not in result:
             result["doi"] = doi
+
         log.debug("oa_doi_rewrite: [URL field: %s] %s -> %s", field_name, url_src, new_url)
-        return new_url  # use new url
+        return new_url  # suggest new url in the result
 
-    return True  # use it unchanged
+    return True  # use result unchanged
 
 
+@t.final
 class SXNGPlugin(Plugin):
     """Avoid paywalls by redirecting to open-access."""
 
@@ -63,7 +66,7 @@ class SXNGPlugin(Plugin):
         search: "SearchWithPlugins",
         result: "Result",
     ) -> bool:  # pylint: disable=unused-argument
-        if result.parsed_url:
+        if result.url:
             result.filter_urls(filter_url_field)
         return True
 
@@ -71,11 +74,11 @@ class SXNGPlugin(Plugin):
 regex = re.compile(r'10\.\d{4,9}/[^\s]+')
 
 
-def extract_doi(url):
+def extract_doi(url: urllib.parse.ParseResult):
     m = regex.search(url.path)
     if m:
         return m.group(0)
-    for _, v in parse_qsl(url.query):
+    for _, v in urllib.parse.parse_qsl(url.query):
         m = regex.search(v)
         if m:
             return m.group(0)
@@ -83,8 +86,8 @@ def extract_doi(url):
 
 
 def get_doi_resolver() -> str:
-    doi_resolvers = get_setting("doi_resolvers")
-    selected_resolver = sxng_request.preferences.get_value("doi_resolver")
+    doi_resolvers: dict[str, str] = get_setting("doi_resolvers")
+    selected_resolver: str = sxng_request.preferences.get_value("doi_resolver")
     if not selected_resolver or selected_resolver not in doi_resolvers:
         return ""
     return doi_resolvers[selected_resolver]

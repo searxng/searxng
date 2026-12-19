@@ -109,12 +109,12 @@ class ResultContainer:
                 result = LegacyResult(result)  # for backward compatibility, will be romeved one day
                 result.normalize_result_fields()
 
-                if "suggestion" in result:
+                if result.suggestion:
                     if self.on_result(result):
                         self.suggestions.add(result["suggestion"])
                     continue
 
-                if "answer" in result:
+                if result.get("answer"):
                     if self.on_result(result):
                         warnings.warn(
                             f"answer results from engine {result.engine}"
@@ -124,17 +124,16 @@ class ResultContainer:
                         self.answers.add(result)  # type: ignore
                     continue
 
-                if "correction" in result:
+                if result.get("correction"):
                     if self.on_result(result):
                         self.corrections.add(result["correction"])
                     continue
 
-                if "infobox" in result:
-                    if self.on_result(result):
-                        self._merge_infobox(result)
+                if result.get("infobox"):
+                    self.on_result(result)
                     continue
 
-                if "engine_data" in result:
+                if result.get("engine_data"):
                     if self.on_result(result):
                         if result.engine:
                             self.engine_data[result.engine][result["key"]] = result["engine_data"]
@@ -150,19 +149,6 @@ class ResultContainer:
             histogram_observe(main_count, "engine", eng.name, "result", "count")
             if not self.paging and eng.paging:
                 self.paging = True
-
-    def _merge_infobox(self, new_infobox: LegacyResult):
-        add_infobox = True
-
-        new_id = getattr(new_infobox, "id", None)
-        if new_id is not None:
-            with self._lock:
-                for existing_infobox in self.infoboxes:
-                    if new_id == getattr(existing_infobox, "id", None):
-                        merge_two_infoboxes(existing_infobox, new_infobox)
-                        add_infobox = False
-        if add_infobox:
-            self.infoboxes.append(new_infobox)
 
     def _merge_main_result(self, result: MainResult | LegacyResult, position: int):
         result_hash = hash(result)
@@ -188,7 +174,7 @@ class ResultContainer:
         for result in self.main_results_map.values():
             result.score = calculate_score(result, result.priority)
             for eng_name in result.engines:
-                counter_add(result.score, 'engine', eng_name, 'score')
+                counter_add(int(result.score), 'engine', eng_name, 'score')
 
     def get_ordered_results(self) -> list[MainResult | LegacyResult]:
         """Returns a sorted list of results to be displayed in the main result
@@ -271,66 +257,6 @@ class ResultContainer:
             return self.timings
 
 
-def merge_two_infoboxes(origin: LegacyResult, other: LegacyResult):
-    """Merges the values from ``other`` into ``origin``."""
-    # pylint: disable=too-many-branches
-    weight1 = getattr(searx.engines.engines[origin.engine], "weight", 1)
-    weight2 = getattr(searx.engines.engines[other.engine], "weight", 1)
-
-    if weight2 > weight1:
-        origin.engine = other.engine
-
-    origin.engines |= other.engines
-
-    if other.urls:
-        url_items = origin.get("urls", [])
-
-        for url2 in other.urls:
-            unique_url = True
-            entity_url2 = url2.get("entity")
-
-            for url1 in origin.get("urls", []):
-                if (entity_url2 is not None and entity_url2 == url1.get("entity")) or (
-                    url1.get("url") == url2.get("url")
-                ):
-                    unique_url = False
-                    break
-            if unique_url:
-                url_items.append(url2)
-
-        origin.urls = url_items
-
-    if other.img_src:
-        if not origin.img_src:
-            origin.img_src = other.img_src
-        elif weight2 > weight1:
-            origin.img_src = other.img_src
-
-    if other.attributes:
-        if not origin.attributes:
-            origin.attributes = other.attributes
-        else:
-            attr_names_1: set[str] = set()
-            for attr in origin.attributes:
-                label = attr.get("label")
-                if label:
-                    attr_names_1.add(label)
-
-                entity = attr.get("entity")
-                if entity:
-                    attr_names_1.add(entity)
-
-            for attr in other.attributes:
-                if attr.get("label") not in attr_names_1 and attr.get('entity') not in attr_names_1:
-                    origin.attributes.append(attr)
-
-    if other.content:
-        if not origin.content:
-            origin.content = other.content
-        elif len(other.content) > len(origin.content):
-            origin.content = other.content
-
-
 def merge_two_main_results(origin: MainResult | LegacyResult, other: MainResult | LegacyResult):
     """Merges the values from ``other`` into ``origin``."""
 
@@ -352,7 +278,6 @@ def merge_two_main_results(origin: MainResult | LegacyResult, other: MainResult 
     origin.engines.add(other.engine or "")
 
     # use https, ftps, .. if possible
-    if origin.parsed_url and not origin.parsed_url.scheme.endswith("s"):
-        if other.parsed_url and other.parsed_url.scheme.endswith("s"):
-            origin.parsed_url = origin.parsed_url._replace(scheme=other.parsed_url.scheme)
-            origin.url = origin.parsed_url.geturl()
+    if origin.urltype and not origin.urltype.parse_url().scheme.endswith("s"):
+        if other.urltype and other.urltype.parse_url().scheme.endswith("s"):
+            origin.urltype.set_url(other.urltype.url)

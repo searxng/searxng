@@ -241,7 +241,7 @@ SCHEMA: dict[str, t.Any] = {
         'center_alignment': SettingsValue(bool, False),
         'results_on_new_tab': SettingsValue(bool, False),
         'query_in_title': SettingsValue(bool, False),
-        'cache_url': SettingsValue(str, 'https://web.archive.org/web/'),
+        'archive_url': SettingsValue(str, "https://web.archive.org/web/{url}"),
         'search_on_category_select': SettingsValue(bool, True),
         'hotkeys': SettingsValue(('default', 'vim'), 'default'),
         'url_formatting': SettingsValue(('pretty', 'full', 'host'), 'pretty'),
