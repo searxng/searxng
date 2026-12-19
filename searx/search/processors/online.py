@@ -156,8 +156,10 @@ class OnlineProcessor(EngineProcessor):
             accept_lang = "en-US,en;q=0.9"
             if search_query.locale:
                 _l = search_query.locale.language
-                _t = search_query.locale.territory or _l.upper()
-                accept_lang = f"{_l}-{_t},{_l};q=0.9,en;q=0.8"
+                if _t := search_query.locale.territory:
+                    accept_lang = f"{_l}-{_t},{_l};q=0.9"  # lang-territory (weight 1), lang (fallback, weight 0.9)
+                else:
+                    accept_lang = f"{_l},*;q=0.5"  # language only (weight 1), wildcard (fallback, weight 0.5)
             headers["Accept-Language"] = accept_lang
         self.logger.debug("HTTP Accept-Language: %s", headers.get("Accept-Language", ""))
 
