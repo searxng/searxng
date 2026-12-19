@@ -58,7 +58,7 @@ def response(resp: "SXNG_Response") -> EngineResults:
             res.types.MainResult(
                 url=result["url"],
                 title=result["title"],
-                content=result["description"] or result["snippet"],
+                content=result.get("snippet", ""),
                 publishedDate=published,
             )
         )
