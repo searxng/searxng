@@ -194,7 +194,7 @@ class ExpireCache(abc.ABC):
         """Returns a normalized name that can be used as a file name or as a SQL
         table name (is used, for example, to normalize the context name)."""
 
-        _valid = "-_." + string.ascii_letters + string.digits
+        _valid = "_" + string.ascii_letters + string.digits
         return "".join([c for c in name if c in _valid])
 
     def serialize(self, value: typing.Any) -> bytes:
