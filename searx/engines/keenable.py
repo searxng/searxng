@@ -6,7 +6,7 @@ import typing as t
 from datetime import datetime
 from searx.extended_types import SXNG_Response
 from searx.result_types import EngineResults
-from searx.utils import searxng_useragent
+from searx.utils import searxng_useragent, markdown_to_text
 
 if t.TYPE_CHECKING:
     from searx.search.processors import OnlineParams
@@ -56,9 +56,9 @@ def response(resp: "SXNG_Response") -> EngineResults:
 
         res.add(
             res.types.MainResult(
-                url=result["url"],
-                title=result["title"],
-                content=result["description"] or result["snippet"],
+                url=result.get("url") or "",
+                title=result.get("title") or "",
+                content=markdown_to_text(result.get("snippet") or ""),
                 publishedDate=published,
             )
         )
