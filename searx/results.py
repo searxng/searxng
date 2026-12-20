@@ -162,12 +162,16 @@ class ResultContainer:
                         merge_two_infoboxes(existing_infobox, new_infobox)
                         add_infobox = False
         if add_infobox:
-            self.infoboxes.append(new_infobox)
+            with self._lock:
+                if not self._closed:
+                    self.infoboxes.append(new_infobox)
 
     def _merge_main_result(self, result: MainResult | LegacyResult, position: int):
         result_hash = hash(result)
 
         with self._lock:
+            if self._closed:
+                return
 
             merged = self.main_results_map.get(result_hash)
             if not merged:
@@ -181,14 +185,17 @@ class ResultContainer:
             merged.positions.append(position)
 
     def close(self):
-        self._closed = True
-        # infobox with images first
-        self.infoboxes.sort(key=lambda infobox: not infobox.img_src)
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            # infobox with images first
+            self.infoboxes.sort(key=lambda infobox: not infobox.img_src)
 
-        for result in self.main_results_map.values():
-            result.score = calculate_score(result, result.priority)
-            for eng_name in result.engines:
-                counter_add(result.score, 'engine', eng_name, 'score')
+            for result in self.main_results_map.values():
+                result.score = calculate_score(result, result.priority)
+                for eng_name in result.engines:
+                    counter_add(result.score, 'engine', eng_name, 'score')
 
     def get_ordered_results(self) -> list[MainResult | LegacyResult]:
         """Returns a sorted list of results to be displayed in the main result
@@ -251,7 +258,7 @@ class ResultContainer:
     def add_unresponsive_engine(self, engine_name: str, error_type: str, suspended: bool = False):
         with self._lock:
             if self._closed:
-                log.error("call to ResultContainer.add_unresponsive_engine after ResultContainer.close")
+                log.debug("call to ResultContainer.add_unresponsive_engine after ResultContainer.close")
                 return
             if searx.engines.engines[engine_name].display_error_messages:
                 self.unresponsive_engines.add(UnresponsiveEngine(engine_name, error_type, suspended))
@@ -259,7 +266,7 @@ class ResultContainer:
     def add_timing(self, engine_name: str, engine_time: float, page_load_time: float):
         with self._lock:
             if self._closed:
-                log.error("call to ResultContainer.add_timing after ResultContainer.close")
+                log.debug("call to ResultContainer.add_timing after ResultContainer.close")
                 return
             self.timings.append(Timing(engine_name, total=engine_time, load=page_load_time))
 

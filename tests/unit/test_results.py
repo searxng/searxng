@@ -69,3 +69,17 @@ class ResultContainerTestCase(SearxTestCase):
         res_int.normalize_result_fields()
         self.assertEqual(res_int.title, "123")
         self.assertEqual(res_int.content, "0")
+
+    def test_post_close_reports_are_ignored(self):
+        container = ResultContainer()
+        container.close()
+        with self.assertNoLogs("searx", level="ERROR"):
+            container.add_unresponsive_engine("google", "timeout")
+            container.add_timing("google", 1.0, 0.5)
+        self.assertEqual(container.get_timings(), [])
+
+    def test_close_is_idempotent(self):
+        container = ResultContainer()
+        container.close()
+        container.close()
+        self.assertEqual(container.get_ordered_results(), [])
