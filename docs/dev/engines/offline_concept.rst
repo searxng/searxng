@@ -5,7 +5,6 @@ Offline Concept
 .. sidebar:: offline engines
 
    - :ref:`demo offline engine`
-   - :ref:`engine command`
    - :ref:`sql engines`
    - :ref:`nosql engines`
    - :py:obj:`searx.search.processors.offline`
@@ -66,4 +65,3 @@ To limit the access to offline engines, if an instance is available publicly,
 administrators can set token(s) for each of the :ref:`private engines`.  If a
 query contains a valid token, then SearXNG performs the requested private
 search.  If not, requests from an offline engines return errors.
-
