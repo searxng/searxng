@@ -164,7 +164,8 @@ def request(query, params):
         query = query.title()
 
     _eng_tag, wiki_netloc = get_wiki_params(params["searxng_locale"], traits)
-    title = urllib.parse.quote(query)
+    # encode "/" in the title, else the summary URL gets a second path segment (HTTP 400)
+    title = urllib.parse.quote(query, safe="")
     params["url"] = rest_v1_summary_url.format(wiki_netloc=wiki_netloc, title=title)
 
     params["raise_for_httperror"] = False
