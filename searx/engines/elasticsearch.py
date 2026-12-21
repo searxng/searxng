@@ -156,13 +156,10 @@ def _terms_query(query):
 
 def _custom_query(query):
     key, value = query.split(':')
-    custom_query = custom_query_json
-    for query_key, query_value in custom_query.items():
-        if query_key == '{{KEY}}':
-            custom_query[key] = custom_query.pop(query_key)
-        if query_value == '{{VALUE}}':
-            custom_query[query_key] = value
-    return custom_query
+    return {
+        (key if query_key == '{{KEY}}' else query_key): (value if query_value == '{{VALUE}}' else query_value)
+        for query_key, query_value in custom_query_json.items()
+    }
 
 
 def response(resp: SXNG_Response) -> EngineResults:
