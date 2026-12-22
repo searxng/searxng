@@ -118,7 +118,7 @@ def response(resp: SXNG_Response):
         latitude=metadata.get("latitude"),
         longitude=metadata.get("longitude"),
         elevation=0,
-        country_code=metadata.get("language").split("-")[-1],
+        country_code=metadata.get("language", "").split("-")[-1],
         timezone=json_data.get("location"),
     )
 
