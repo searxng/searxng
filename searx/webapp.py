@@ -45,6 +45,7 @@ from flask_babel import (
 )
 
 import searx
+import searx.goto
 import searx.image
 
 from searx.extended_types import sxng_request
@@ -959,6 +960,9 @@ app.add_url_rule('/favicon_proxy', methods=['GET'], endpoint="favicon_proxy", vi
 if get_setting("server.image_proxy", False):
     # register image proxy
     app.register_blueprint(searx.image.proxy)
+
+# register a redirect proxy for GOTO links
+app.register_blueprint(searx.goto.proxy)
 
 
 @app.route('/engine_descriptions.json', methods=['GET'])
