@@ -46,8 +46,7 @@ if t.TYPE_CHECKING:
     from searx.extended_types import SXNG_Response
     from searx.search.processors import OnlineParams
 
-
-SearchType = t.Literal["fast", "auto", "instant", "deep", "deep-lite", "deep-reasoning"]
+SearchType = t.Literal["auto", "lite", "deep", "deep-lite", "fast", "instant", "deep-reasoning"]
 ContentMode = t.Literal["highlights", "text"]
 
 about = {
