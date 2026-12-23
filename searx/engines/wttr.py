@@ -9,6 +9,10 @@ from datetime import datetime
 from searx.result_types import EngineResults, WeatherAnswer
 from searx import weather
 
+if t.TYPE_CHECKING:
+    from searx.extended_types import SXNG_Response
+    from searx.search.processors import OnlineParams
+
 about = {
     "website": "https://wttr.in",
     "wikidata_id": "Q107586666",
@@ -75,11 +79,11 @@ WWO_TO_CONDITION: dict[str, weather.WeatherConditionType] = {
 }
 
 
-def request(query, params):
-    params["url"] = url.format(query=quote(query), lang=params["language"])
-    params["raise_for_httperror"] = False
+def request(query: str, params: "OnlineParams") -> None:
 
-    return params
+    lang = (params["searxng_locale"] or "en").split("-")[0]
+    params["url"] = url.format(query=quote(query), lang=lang)
+    params["raise_for_httperror"] = False
 
 
 def _weather_data(location: weather.GeoLocation, data: dict[str, t.Any]):
@@ -100,7 +104,7 @@ def _weather_data(location: weather.GeoLocation, data: dict[str, t.Any]):
     )
 
 
-def response(resp):
+def response(resp: "SXNG_Response"):
     res = EngineResults()
 
     if resp.status_code == 404:
