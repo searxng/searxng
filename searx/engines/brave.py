@@ -125,6 +125,9 @@ from urllib.parse import urlencode
 
 from dateutil import parser
 
+import lxml.html
+
+from searx import goto
 from searx import locales, logger
 from searx.enginelib.traits import EngineTraits
 from searx.exceptions import SearxEngineResponseException
@@ -141,6 +144,7 @@ from searx.utils import (
 
 if t.TYPE_CHECKING:
     from searx.extended_types import SXNG_Response
+    from searx.search.processors import OnlineParams
 
 about = {
     "website": "https://search.brave.com/",
@@ -151,7 +155,7 @@ about = {
     "results": "HTML",
 }
 
-base_url = "https://search.brave.com/"
+base_url = "https://search.brave.com"
 categories = []
 enable_http3 = True
 brave_category: t.Literal["search", "videos", "images", "news", "goggles"] = "search"
@@ -207,7 +211,32 @@ IIFE_RE = re.compile(
 )
 
 
-def request(query: str, params: dict[str, t.Any]) -> None:
+@t.final
+class BraveURL(goto.GotoURL):
+    """Brave hides real address of most results behind a redirect (``/go/v1/..``).
+
+    For these cloaked URLs, this class implements handling via the goto proxy of
+    SearXNG.
+    """
+
+    method = "parse_redirect"
+
+    def parse_redirect(self, resp: "SXNG_Response") -> str | None:
+        if resp.status_code != 200:
+            return None
+
+        dom = lxml.html.fromstring(resp.text)
+        href = (dom.xpath("//p/a[contains(@class, 'destination')]/@href") or [None])[0]
+        return href
+
+
+def request(query: str, params: "OnlineParams"):
+
+    params["impersonate"] = "firefox"
+    params["headers"]["Sec-Fetch-Dest"] = "document"
+    params["headers"]["Sec-Fetch-Mode"] = "navigate"
+    params["headers"]["Sec-Fetch-Site"] = "same-origin"
+    params["headers"]["Referer"] = f"{base_url}/"
 
     args: dict[str, t.Any] = {
         "q": query,
@@ -219,13 +248,14 @@ def request(query: str, params: dict[str, t.Any]) -> None:
     if brave_category in ("search", "goggles"):
         if params.get("pageno", 1) - 1:
             args["offset"] = params.get("pageno", 1) - 1
-        if time_range_map.get(params["time_range"]):
-            args["tf"] = time_range_map.get(params["time_range"])
+        tf = time_range_map.get(params["time_range"] or "--")
+        if tf:
+            args["tf"] = tf
 
     if brave_category == "goggles":
         args["goggles_id"] = Goggles
 
-    params["url"] = f"{base_url}{brave_category}?{urlencode(args)}"
+    params["url"] = f"{base_url}/{brave_category}?{urlencode(args)}"
     logger.debug("url %s", params["url"])
 
     # set properties in the cookies
@@ -238,7 +268,8 @@ def request(query: str, params: dict[str, t.Any]) -> None:
     params["cookies"]["country"] = engine_region.split("-")[-1].lower()  # type: ignore
 
     ui_lang = locales.get_engine_locale(params["searxng_locale"], traits.custom["ui_lang"], "en-us")
-    params["cookies"]["ui_lang"] = ui_lang
+    if ui_lang:
+        params["cookies"]["ui_lang"] = ui_lang
     logger.debug("cookies %s", params["cookies"])
 
 
@@ -354,14 +385,18 @@ def response(resp: "SXNG_Response") -> EngineResults:
 
 
 def parse_search_result(result: dict[str, t.Any]) -> MainResult:
-    thumbnail: dict[str, t.Any] = result.get("thumbnail", {})
+    thumbnail: dict[str, t.Any] = result.get("thumbnail") or {}
+    url = f"{base_url}{result.get('url', '')}"
+    meta_url = result["meta_url"]
+
     return MainResult(
-        template="default.html",
-        title=result.get("title", ""),
-        content=html_to_text(result.get("description", "")),
-        url=result.get("url", ""),
+        title=result.get("title") or "",
+        content=html_to_text(result.get("description") or ""),
+        url=BraveURL(
+            url=url,
+            link=f"{meta_url['hostname']}{meta_url['path']}",
+        ),
         publishedDate=_extract_published_date(result.get("page_age")),
-        pubdate=result.get("age", ""),
         thumbnail=thumbnail.get("src", "") if thumbnail and not thumbnail.get("logo") else "",
     )
 
@@ -388,7 +423,6 @@ def parse_news_result(result: dict[str, t.Any]) -> MainResult:
         content=result.get("description", ""),
         url=result.get("url"),
         publishedDate=_extract_published_date(result.get("age")),
-        pubdate=result.get("age", ""),
         thumbnail=thumbnail.get("src", "") if thumbnail else "",
     )
 
@@ -418,7 +452,6 @@ def parse_video_result(result: dict[str, t.Any]) -> Video:
         content=result.get("description", ""),
         length=video.get("duration"),
         publishedDate=_extract_published_date(result.get("age")),
-        pubdate=result.get("age", ""),
         views=video.get("views", ""),
         thumbnail=thumbnail.get("src", "") if thumbnail else "",
     )
