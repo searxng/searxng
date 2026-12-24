@@ -25,10 +25,10 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import babel
 import babel.core
-import babel.languages
 from curl_cffi import CurlOpt
 from lxml import html
 
+from searx import goto
 from searx.enginelib.traits import EngineTraits
 from searx.exceptions import SearxEngineCaptchaException
 from searx.locales import get_official_locales, language_tag, region_tag
@@ -37,6 +37,7 @@ from searx.utils import (
     eval_xpath_getindex,
     eval_xpath_list,
     extract_text,
+    ElementType,
 )
 
 if t.TYPE_CHECKING:
@@ -51,6 +52,7 @@ about = {
     "require_api_key": False,
     "results": "XML",
 }
+
 
 # engine dependent config
 categories = ["general", "web"]
@@ -248,7 +250,7 @@ def get_google_info(params: "OnlineParams", eng_traits: EngineTraits) -> dict[st
 def detect_google_sorry(resp: "SXNG_Response"):
     sorry = resp.url.host == "sorry.google.com" or resp.url.path.startswith("/sorry") or resp.status_code == 302
     if sorry or (len(resp.text) < 2000 and "/sorry/" in resp.text):
-        raise SearxEngineCaptchaException()
+        raise SearxEngineCaptchaException(suspended_time=10)
 
 
 def unwrap_google_url(raw_url: str) -> str:
@@ -264,15 +266,19 @@ def response_dom(resp: "SXNG_Response"):
     return html.fromstring(text)
 
 
-def google_snippet(node) -> str:
+def google_snippet(node: ElementType) -> str:
     """Description under a result"""
-    return extract_text(
-        eval_xpath_getindex(
-            node,
-            './/span[contains(@class, "FrIlee")]/span[contains(@class, "fYyStc") and not(contains(@class, "YVIcad"))]',
-            0,
-            default="",
+    # pylint: disable=line-too-long
+    return (
+        extract_text(
+            eval_xpath_getindex(
+                node,
+                './/span[contains(@class, "FrIlee")]/span[contains(@class, "fYyStc") and not(contains(@class, "YVIcad"))]',
+                0,
+                default="",
+            )
         )
+        or ""
     )
 
 
@@ -346,9 +352,20 @@ def response(resp: "SXNG_Response") -> EngineResults:
     for card in eval_xpath_list(dom, '//div[contains(@class, "zMzFAb") and .//a[contains(@class, "fuLhoc")]]'):
         url = unwrap_google_url(eval_xpath_getindex(card, './/a[contains(@class, "fuLhoc")]/@href', 0))
         title = extract_text(eval_xpath_getindex(card, './/span[contains(@class, "CVA68e")]', 0, default=""))
+        link = extract_text(eval_xpath_getindex(card, './/span[contains(@class, "dXDvrc")]', 0, default="")) or ""
         if not title:
             continue
-        results.add(results.types.MainResult(url=url, title=title, content=google_snippet(card)))
+
+        results.add(
+            results.types.MainResult(
+                url=goto.GotoURL(
+                    url=f"https://www.google.com/goto?url={parse_qs(url)['q'][0]}",
+                    link=link,
+                ),
+                title=title,
+                content=google_snippet(card),
+            ),
+        )
 
     # parse suggestion
     for suggestion in eval_xpath_list(dom, suggestion_xpath):
@@ -431,7 +448,7 @@ def fetch_traits(engine_traits: EngineTraits):
             engine_traits.all_locale = "ZZ"
             continue
 
-        sxng_locales = get_official_locales(eng_country, engine_traits.languages.keys(), regional=True)
+        sxng_locales = get_official_locales(eng_country, list(engine_traits.languages.keys()), regional=True)
 
         if not sxng_locales:
             print("ERROR: can't map from google country %s (%s) to a babel region." % (x.get("data-name"), eng_country))
