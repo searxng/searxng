@@ -26,8 +26,10 @@ categories = ["weather"]
 
 url = "https://wttr.in/{query}?format=j1&lang={lang}"
 
-# adapted from https://github.com/chubin/wttr.in/blob/master/lib/constants.py
+# adapted from:
+# - https://www.worldweatheronline.com/feed/wwoConditionCodes.txt
 WWO_TO_CONDITION: dict[str, weather.WeatherConditionType] = {
+    # - https://github.com/chubin/wttr.in/blob/master/lib/constants.py
     "113": "clear sky",
     "116": "partly cloudy",
     "119": "cloudy",
@@ -76,6 +78,20 @@ WWO_TO_CONDITION: dict[str, weather.WeatherConditionType] = {
     "389": "heavy rain showers and thunder",
     "392": "snow showers and thunder",
     "395": "heavy snow showers",
+    # - https://github.com/chubin/wttr.in/issues/1329
+    # sadly we don't have icons for dust, smog and sand
+    "125": "fair",  # Haze
+    "128": "fair",  # Dust haze
+    "131": "fog",  # Blowing dust
+    "134": "fog",  # Dust storm
+    "137": "fog",  # Sandstorm
+    "140": "fog",  # Severe sandstorm
+    "146": "fog",  # Smoke
+    "149": "fog",  # Smoky haze
+    "152": "fog",  # Smog
+    "155": "fog",  # Severe smog
+    "158": "fog",  # Saharan dust
+    "161": "fog",  # Dust
 }
 
 
