@@ -38,9 +38,9 @@ class SXNGPlugin(Plugin):
     def on_result(
         self, request: "SXNG_Request", search: "SearchWithPlugins", result: "Result"
     ) -> bool:  # pylint: disable=unused-argument
-        if not getattr(result, "is_onion", False) or not getattr(result, "parsed_url", False):
+        if not (result.urltype and result.urltype.is_onion):
             return True
-        result_hash = md5(result["parsed_url"].hostname.encode()).hexdigest()
+        result_hash = md5(str(result.urltype.parse_url().hostname).encode()).hexdigest()
         return result_hash not in ahmia_blacklist
 
     def init(self, app: "flask.Flask") -> bool:  # pylint: disable=unused-argument

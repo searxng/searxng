@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=missing-module-docstring, invalid-name
 
-
+import typing
 import os
 import pathlib
 import csv
-import hashlib
-import hmac
 import re
 import itertools
 import json
 from datetime import datetime, timedelta
-from typing import Iterable, List, Tuple, TYPE_CHECKING
+from collections import abc as c_abc
 
 from io import StringIO
 from codecs import getincrementalencoder
@@ -23,7 +21,7 @@ from searx import logger, get_setting
 
 from searx.engines import DEFAULT_CATEGORY
 
-if TYPE_CHECKING:
+if typing.TYPE_CHECKING:
     from searx.enginelib import Engine
     from searx.results import ResultContainer
     from searx.search import SearchQuery
@@ -66,7 +64,7 @@ exception_classname_to_text = {
 }
 
 
-def get_translated_errors(unresponsive_engines: "Iterable[UnresponsiveEngine]"):
+def get_translated_errors(unresponsive_engines: "c_abc.Iterable[UnresponsiveEngine]"):
     translated_errors = []
 
     for unresponsive_engine in unresponsive_engines:
@@ -127,13 +125,13 @@ def write_csv_response(csv: CSVWriter, rc: "ResultContainer") -> None:  # pylint
 
     for res in rc.get_ordered_results():
         row = res.as_dict()
-        row['host'] = row['parsed_url'].netloc
+        row['host'] = row['url'].parse_url().netloc
         row['type'] = 'result'
         csv.writerow([row.get(key, '') for key in keys])
 
     for a in rc.answers:
         row = a.as_dict()
-        row['host'] = row['parsed_url'].netloc
+        row['host'] = row['url'].parse_url().netloc
         csv.writerow([row.get(key, '') for key in keys])
 
     for a in rc.suggestions:
@@ -196,8 +194,8 @@ def get_static_file_list() -> list[str]:
     return file_list
 
 
-def get_result_templates(templates_path):
-    result_templates = set()
+def get_result_templates(templates_path: str):
+    result_templates: set[str] = set()
     templates_path_length = len(templates_path) + 1
     for directory, _, files in os.walk(templates_path):
         if directory.endswith('result_templates'):
@@ -205,22 +203,6 @@ def get_result_templates(templates_path):
                 f = os.path.join(directory[templates_path_length:], filename)
                 result_templates.add(f)
     return result_templates
-
-
-def new_hmac(secret_key, url):
-    return hmac.new(secret_key.encode(), url, hashlib.sha256).hexdigest()
-
-
-def is_hmac_of(secret_key, value, hmac_to_check):
-    hmac_of_value = new_hmac(secret_key, value)
-    return len(hmac_of_value) == len(hmac_to_check) and hmac.compare_digest(hmac_of_value, hmac_to_check)
-
-
-def prettify_url(url, max_length=74):
-    if len(url) > max_length:
-        chunk_len = int(max_length / 2 + 1)
-        return '{0}[...]{1}'.format(url[:chunk_len], url[-chunk_len:])
-    return url
 
 
 def contains_cjko(s: str) -> bool:
@@ -265,17 +247,18 @@ def regex_highlight_cjk(word: str) -> str:
     return fr'\b({rword})(?!\w)'
 
 
-def highlight_content(content, query):
+def highlight_content(content: str | None, query: str | None):
 
     if not content:
         return None
+    query = query or ""
 
     # ignoring html contents
     if content.find('<') != -1:
         return content
 
     querysplit = query.split()
-    queries = []
+    queries: list[str] = []
     for qs in querysplit:
         qs = qs.replace("'", "").replace('"', '').replace(" ", "")
         if len(qs) > 0:
@@ -311,26 +294,26 @@ def searxng_l10n_timespan(dt: datetime) -> str:  # pylint: disable=invalid-name
 NO_SUBGROUPING = 'without further subgrouping'
 
 
-def group_engines_in_tab(engines: "Iterable[Engine]") -> List[Tuple[str, "Iterable[Engine]"]]:
+def group_engines_in_tab(engines: "c_abc.Iterable[Engine]") -> "list[tuple[str, str, c_abc.Iterable[Engine]]]":
     """Groups an Iterable of engines by their first non tab category (first subgroup)"""
 
-    def get_subgroup(eng):
+    def get_subgroup(eng: "Engine"):
         non_tab_categories = [c for c in eng.categories if c not in tabs + [DEFAULT_CATEGORY]]
         return non_tab_categories[0] if len(non_tab_categories) > 0 else NO_SUBGROUPING
 
-    def group_sort_key(group):
+    def group_sort_key(group: "tuple[str, list[Engine]]"):
         return (group[0] == NO_SUBGROUPING, group[0].lower())
 
-    def engine_sort_key(engine):
+    def engine_sort_key(engine: "Engine"):
         return (engine.language, engine.name)
 
-    tabs = list(get_setting('categories_as_tabs').keys())
+    tabs = list(get_setting("categories_as_tabs").keys())  # pyright: ignore[reportAny]
     subgroups = itertools.groupby(sorted(engines, key=get_subgroup), get_subgroup)
     sorted_groups = sorted(((name, list(engines)) for name, engines in subgroups), key=group_sort_key)
 
-    ret_val = []
+    ret_val: "list[tuple[str, str, c_abc.Iterable[Engine]]]" = []
     for groupname, _engines in sorted_groups:
-        group_bang = '!' + groupname.replace(' ', '_') if groupname != NO_SUBGROUPING else ''
+        group_bang: str = "!" + groupname.replace(" ", "_") if groupname != NO_SUBGROUPING else ""
         ret_val.append((groupname, group_bang, sorted(_engines, key=engine_sort_key)))
 
     return ret_val
