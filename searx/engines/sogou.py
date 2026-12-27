@@ -51,11 +51,8 @@ def request(query, params):
 
 
 def response(resp):
-    if (
-        resp.status_code == 302
-        and resp.next_request is not None
-        and str(resp.next_request.url).startswith("http://www.sogou.com/antispider")
-    ):
+    # robot check: sogou redirects to /antispider
+    if "/antispider" in resp.headers.get("Location", ""):
         raise SearxEngineCaptchaException()
 
     dom = resp.html()
