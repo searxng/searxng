@@ -106,68 +106,6 @@ def request(method: str, url: str, **kwargs: t.Any) -> SXNG_Response:
             raise Timeout('Timeout') from e
 
 
-def multi_requests(request_list: list["Request"]) -> list[SXNG_Response | Exception]:
-    """send multiple HTTP requests in parallel. Wait for all requests to finish."""
-    with _record_http_time() as start_time:
-        # send the requests
-        network = get_context_network()
-        loop = get_loop()
-        future_list = []
-        for request_desc in request_list:
-            timeout = _get_timeout(start_time, request_desc.kwargs)
-            future = asyncio.run_coroutine_threadsafe(
-                network.request(request_desc.method, request_desc.url, **request_desc.kwargs), loop
-            )
-            future_list.append((future, timeout))
-
-        # read the responses
-        responses = []
-        for future, timeout in future_list:
-            try:
-                responses.append(future.result(timeout))
-            except concurrent.futures.TimeoutError:
-                responses.append(Timeout('Timeout'))
-            except Exception as e:  # pylint: disable=broad-except
-                responses.append(e)
-        return responses
-
-
-class Request(t.NamedTuple):
-    """Request description for the multi_requests function"""
-
-    method: str
-    url: str
-    kwargs: dict[str, str] = {}  # pylint: disable=dangerous-default-value
-
-    @staticmethod
-    def get(url: str, **kwargs: t.Any):
-        return Request('GET', url, kwargs)
-
-    @staticmethod
-    def options(url: str, **kwargs: t.Any):
-        return Request('OPTIONS', url, kwargs)
-
-    @staticmethod
-    def head(url: str, **kwargs: t.Any):
-        return Request('HEAD', url, kwargs)
-
-    @staticmethod
-    def post(url: str, **kwargs: t.Any):
-        return Request('POST', url, kwargs)
-
-    @staticmethod
-    def put(url: str, **kwargs: t.Any):
-        return Request('PUT', url, kwargs)
-
-    @staticmethod
-    def patch(url: str, **kwargs: t.Any):
-        return Request('PATCH', url, kwargs)
-
-    @staticmethod
-    def delete(url: str, **kwargs: t.Any):
-        return Request('DELETE', url, kwargs)
-
-
 def get(url: str, **kwargs: t.Any) -> SXNG_Response:
     kwargs.setdefault('allow_redirects', True)
     return request('get', url, **kwargs)
