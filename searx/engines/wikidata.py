@@ -89,6 +89,7 @@ def request(query: str, params: "OnlineParams") -> None:
     params["url"] = SPARQL_ENDPOINT_URL
     params["data"] = {"query": query}
     params["headers"] = get_wikidata_headers()
+    params["impersonate"] = "none"
 
     # additional parameters (not a part of OnlineParams)
     params["language"] = eng_tag  # type: ignore
