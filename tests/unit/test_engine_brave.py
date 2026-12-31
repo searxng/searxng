@@ -32,3 +32,10 @@ class BraveEngineTests(SearxTestCase):
         iife_object, _ = brave.extract_iife_object(js_code, iife_match)  # pyright: ignore[reportArgumentType]
         parsed = json.loads(iife_object)
         self.assertEqual(parsed, expected_output)
+
+    def test_quote_bangs(self):
+        # A leftover !bang must stay literal instead of redirecting (issue #392).
+        self.assertEqual(brave.quote_bangs("!g something"), "'!g' something")
+        self.assertEqual(brave.quote_bangs("something !g"), "something '!g'")
+        self.assertEqual(brave.quote_bangs("hello world"), "hello world")
+        self.assertEqual(brave.quote_bangs("!"), "!")
