@@ -207,10 +207,31 @@ IIFE_RE = re.compile(
 )
 
 
+def quote_bangs(query: str) -> str:
+    """Quote ``!bang`` tokens in the query string.
+
+    Brave interprets ``!bang`` directives (the same bangs as DuckDuckGo)
+    and redirects to the bang's target instead of returning results for
+    the literal query.  Quoting the tokens keeps them literal, mirroring
+    the DuckDuckGo engine (see ``quote_ddg_bangs``).
+    """
+
+    _q: list[str] = []
+
+    for val in re.split(r"(\s+)", query):
+        if not val.strip():
+            continue
+
+        if val.startswith("!") and len(val) > 1:
+            val = f"'{val}'"
+        _q.append(val)
+    return " ".join(_q)
+
+
 def request(query: str, params: dict[str, t.Any]) -> None:
 
     args: dict[str, t.Any] = {
-        "q": query,
+        "q": quote_bangs(query),
         "source": "web",
     }
     if brave_spellcheck:
