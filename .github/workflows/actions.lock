@@ -18,7 +18,7 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
-        - 'peter-evans/create-pull-request@v8.1.4'
+        - 'peter-evans/create-pull-request@v8.1.5'
     '.github/workflows/documentation.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -34,7 +34,7 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
-        - 'peter-evans/create-pull-request@v8.1.4'
+        - 'peter-evans/create-pull-request@v8.1.5'
     '.github/workflows/sync.yml': []
 dependencies:
     'actions/cache@v6.1.0':
@@ -92,8 +92,8 @@ dependencies:
         commit: 'sha1-fa24774553152dd7873cd16ebd8d959b010c5445'
         owner_id: 10888441
         repo_id: 173468816
-    'peter-evans/create-pull-request@v8.1.4':
-        ref: 'v8.1.4'
-        commit: 'sha1-197560e40247a4a511e4a792e6dbcfbcabd37b03'
+    'peter-evans/create-pull-request@v8.1.5':
+        ref: 'v8.1.5'
+        commit: 'sha1-e5b5aa8e18f676760a46ca8f5678522165749f77'
         owner_id: 18365890
         repo_id: 197176365

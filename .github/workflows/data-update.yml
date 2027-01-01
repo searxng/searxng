@@ -67,7 +67,7 @@ jobs:
         run: V=1 ./manage pyenv.cmd python "./searxng_extra/update/${{ matrix.fetch }}"
 
       - name: Create PR
-        uses: peter-evans/create-pull-request@v8.1.4
+        uses: peter-evans/create-pull-request@v8.1.5
         with:
           author: "searxng-bot <searxng-bot@users.noreply.github.com>"
           committer: "searxng-bot <searxng-bot@users.noreply.github.com>"
