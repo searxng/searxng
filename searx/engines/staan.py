@@ -73,7 +73,7 @@ staan_markets: dict[str, str] = {
     "en-IE": "en-ie",
     "en-NZ": "en-nz",
     "en-ZA": "en-za",
-    "en-SG": "en-SG",
+    "en-SG": "en-sg",
 }
 """Staan's market codes, defined in `search/web GET`_."""
 
@@ -95,14 +95,6 @@ class SearchWebResult(t.TypedDict):
     extra_snippets: t.NotRequired[list[t.Any]]
     full_content: t.NotRequired[t.Any]
     published_date: t.NotRequired[str]
-
-
-def parse_search_result(result: dict[str, t.Any]) -> MainResult:
-    return MainResult(
-        title=result.get("title") or "",
-        content=result.get("snippet") or "",
-        url=result.get("url") or "",
-    )
 
 
 def setup(_: dict[str, t.Any]) -> bool | None:
