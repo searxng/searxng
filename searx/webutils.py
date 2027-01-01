@@ -158,9 +158,23 @@ class JSONEncoder(json.JSONEncoder):  # pylint: disable=missing-class-docstring
 
 def get_json_response(sq: "SearchQuery", rc: "ResultContainer") -> str:
     """Returns the JSON string of the results to a query (``application/json``)"""
+
+    results: list[dict[str, typing.Any]] = []
+    for res_obj in rc.get_ordered_results():
+
+        _urltype = None
+        if res_obj.url and not isinstance(res_obj.url, str):
+            _urltype = res_obj.url
+            res_obj.url = str(res_obj.url)
+
+        res_dict = res_obj.as_dict()
+        res_dict["urltype"] = _urltype
+
+        results.append(res_dict)
+
     data = {
         'query': sq.query,
-        'results': [_.as_dict() for _ in rc.get_ordered_results()],
+        'results': results,
         'answers': [_.as_dict() for _ in rc.answers],
         'corrections': list(rc.corrections),
         'infoboxes': rc.infoboxes,
