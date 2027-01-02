@@ -134,7 +134,7 @@ def response(resp):
     results = []
     json_data = resp.json()
 
-    if ('topics' or 'posts') not in json_data.keys():
+    if 'topics' not in json_data or 'posts' not in json_data:
         return []
 
     topics = {}
