@@ -77,11 +77,20 @@ class Paper(MainResult, kw_only=True):
     doi: str = ""
     """DOI number (like ``10.1038/d41586-018-07848-2``)."""
 
+    supplements_figures_url: list[str] = []
+    """URLs to supplementary files and figures associated with the paper."""
+
     issn: list[str] = []
     """List of ISSN numbers like ``1476-4687``"""
 
     isbn: list[str] = []
     """List of ISBN numbers like ``9780201896831``"""
+
+    txt_url: str = ""
+    """URL to the full article, the plain-text version"""
+
+    xml_url: str = ""
+    """URL to the full article, the XML version"""
 
     pdf_url: str = ""
     """URL to the full article, the PDF version"""

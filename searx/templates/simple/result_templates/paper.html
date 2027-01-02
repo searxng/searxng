@@ -88,9 +88,21 @@
 {% endif -%}
 
 <p class="altlink">
+  {%- if result.txt_url -%}{{ result_link(result.txt_url, 'TXT') }}{%- endif -%}
+  {%- if result.xml_url -%}{{ result_link(result.xml_url, 'XML') }}{%- endif -%}
   {%- if result.pdf_url -%}{{ result_link(result.pdf_url, _('PDF')) }}{%- endif -%}
   {%- if result.html_url -%}{{ result_link(result.html_url, _('HTML')) }}{%- endif -%}
   {%- if result.doi %}{{ result_link('https://www.altmetric.com/details/doi/' + result.doi, 'Altmetric') }}{% endif -%}
 </p>
+{%- if result.supplements_figures_url %}
+<details>
+  <summary>{{ _('Supplements and figures') }} ({{ result.supplements_figures_url | length }})</summary>
+  <ul>
+    {%- for supplement_figure_url in result.supplements_figures_url %}
+    <li>{{ result_link(supplement_figure_url, supplement_figure_url.rsplit('/', 1)[-1].split('?', 1)[0]) }}</li>
+    {%- endfor %}
+  </ul>
+</details>
+{%- endif %}
 {{- result_sub_footer(result) -}}
 {{- result_footer(result) }}
