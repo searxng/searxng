@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # pylint: disable=invalid-name, missing-module-docstring, missing-class-docstring
 
+import typing as t
 from abc import abstractmethod, ABC
 import re
 
@@ -247,6 +248,7 @@ class FeelingLuckyParser(QueryPartParser):
         return True
 
 
+@t.final
 class RawTextQuery:
     """parse raw text query (the value from the html input)"""
 
@@ -265,7 +267,7 @@ class RawTextQuery:
         self.disabled_engines = disabled_engines if disabled_engines else []
         # parsed values
         self.enginerefs = []
-        self.languages = []
+        self.languages: list[str] = []
         self.timeout_limit = None
         self.external_bang = None
         self.specific = False

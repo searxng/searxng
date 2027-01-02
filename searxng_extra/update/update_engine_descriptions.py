@@ -283,13 +283,6 @@ def fetch_wikipedia_descriptions():
                 update_description(engine_name, searxng_locale, desc, "wikipedia")
 
 
-def normalize_url(url: str):
-    url = url.replace("{language}", "en")
-    url = urlparse(url)._replace(path="/", params="", query="", fragment="").geturl()
-    url = url.replace("https://api.", "https://")
-    return url
-
-
 def fetch_website_description(engine_name: str, website: str):
     print(f"- fetch website descr: {engine_name} / {website}")
     default_lang, default_description = get_website_description(website, None, None)

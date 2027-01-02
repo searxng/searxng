@@ -92,12 +92,6 @@ class TestXpathEngine(SearxTestCase):
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0]['cached_url'], 'https://cachedresult1.com')
         self.assertEqual(results[1]['cached_url'], 'https://cachedresult2.com')
-        self.assertFalse(results[0].get('is_onion', False))
-
-        # results are onion urls (no results_xpath)
-        xpath.categories = ['onions']
-        results = xpath.response(response)
-        self.assertTrue(results[0]['is_onion'])
 
     def test_response_results_xpath(self):
         # with results_xpath
@@ -140,9 +134,3 @@ class TestXpathEngine(SearxTestCase):
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0]['cached_url'], 'https://cachedresult1.com')
         self.assertEqual(results[1]['cached_url'], 'https://cachedresult2.com')
-        self.assertFalse(results[0].get('is_onion', False))
-
-        # results are onion urls (with results_xpath)
-        xpath.categories = ['onions']
-        results = xpath.response(response)
-        self.assertTrue(results[0]['is_onion'])

@@ -221,7 +221,7 @@
     {%- if 'method' not in locked_preferences -%}
       {%- include 'simple/preferences/method.html' -%}
     {%- endif -%}
-    {%- if 'image_proxy' not in locked_preferences -%}
+    {%- if get_setting('server.image_proxy') and 'image_proxy' not in locked_preferences -%}
       {%- include 'simple/preferences/image_proxy.html' -%}
     {%- endif -%}
     {%- if 'query_in_title' not in locked_preferences -%}

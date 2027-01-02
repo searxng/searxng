@@ -37,6 +37,7 @@ import msgspec
 from searx import network
 from searx.cache import ExpireCache, ExpireCacheCfg
 from searx.extended_types import sxng_request
+from searx.image import ImageURL
 from searx.wikidata_units import convert_to_si, convert_from_si
 
 WEATHER_DATA_CACHE: ExpireCache | None = None
@@ -95,7 +96,7 @@ def _get_sxng_locale_tag() -> str:
     return "en"
 
 
-def symbol_url(condition: "WeatherConditionType") -> str | None:
+def symbol_url(condition: "WeatherConditionType") -> ImageURL | None:
     """Returns ``data:`` URL for the weather condition symbol or ``None`` if
     the condition is not of type :py:obj:`WeatherConditionType`.
 
@@ -113,16 +114,18 @@ def symbol_url(condition: "WeatherConditionType") -> str | None:
     cache = get_WEATHER_DATA_CACHE()
     origin_url = f"{YR_WEATHER_SYMBOL_URL}/{fname}.svg"
 
-    data_url = cache.get(origin_url, ctx=ctx)
-    if data_url is not None:
-        return data_url
+    data_url: str | None = cache.get(origin_url, ctx=ctx)  # pyright: ignore[reportAny]
+    if not data_url:
+        response = network.get(origin_url, timeout=3)
+        if response.status_code == 200:
+            mimetype = response.headers["Content-Type"]
+            b64 = str(base64.b64encode(response.content), "utf-8")
+            data_url = f"data:{mimetype};base64,{b64}"
+            cache.set(key=origin_url, value=data_url, expire=None, ctx=ctx)
 
-    response = network.get(origin_url, timeout=3)
-    if response.status_code == 200:
-        mimetype = response.headers['Content-Type']
-        data_url = f"data:{mimetype};base64,{str(base64.b64encode(response.content), 'utf-8')}"
-        cache.set(key=origin_url, value=data_url, expire=None, ctx=ctx)
-    return data_url
+    if data_url:
+        return ImageURL(url=data_url)
+    return None
 
 
 class GeoLocation(msgspec.Struct, kw_only=True):
@@ -182,7 +185,7 @@ class GeoLocation(msgspec.Struct, kw_only=True):
         cache = get_WEATHER_DATA_CACHE()
         # {'name': 'Berlin', 'latitude': 52.52437, 'longitude': 13.41053,
         #  'elevation': 74.0, 'country_code': 'DE', 'timezone': 'Europe/Berlin'}
-        geo_props = cache.get(search_term, ctx=ctx)
+        geo_props = cache.get(search_term, ctx=ctx) or None
 
         if not geo_props:
             geo_props = cls._query_open_meteo(search_term=search_term)
@@ -196,10 +199,10 @@ class GeoLocation(msgspec.Struct, kw_only=True):
         resp = network.get(url, timeout=3)
         if resp.status_code != 200:
             raise ValueError(f"unknown geo location: '{search_term}'")
-        results = resp.json().get("results")
+        results = resp.json().get("results")  # pyright: ignore[reportAny]
         if not results:
             raise ValueError(f"unknown geo location: '{search_term}'")
-        location = results[0]
+        location = results[0]  # pyright: ignore[reportAny]
         return {field_name: location[field_name] for field_name in cls.__struct_fields__}
 
 
@@ -654,9 +657,10 @@ YR_WEATHER_SYMBOL_MAP = {
 
 if __name__ == "__main__":
 
+    c: WeatherConditionType
     # test: fetch all symbols of the type catalog ..
-    for c in t.get_args(WeatherConditionType):
-        symbol_url(condition=c)
+    for c in t.get_args(WeatherConditionType):  # pyright: ignore[reportAny]
+        _ = symbol_url(condition=c)
 
     _cache = get_WEATHER_DATA_CACHE()
     title = "cached weather condition symbols"

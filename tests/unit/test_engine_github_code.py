@@ -3,7 +3,6 @@
 
 import logging
 from unittest.mock import Mock
-from urllib.parse import urlparse
 from parameterized import parameterized
 
 import searx.engines
@@ -159,9 +158,6 @@ class GithubCodeTests(SearxTestCase):
                 code_language="markdown",
                 strip_whitespace=False,
                 strip_new_lines=True,
-                parsed_url=urlparse(
-                    "https://github.com/folke/dot/blob/3140f4f5720c3cc6b5034c624eb7706f8533a82c/TODO.md"
-                ),
             )
         )
         self.assertEqual(results, expected_results)

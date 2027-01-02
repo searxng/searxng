@@ -1,6 +1,6 @@
 {% from 'simple/macros.html' import iframe, result_header, result_sub_header, result_sub_footer, result_footer with context %}
 
-{{ result_header(result, favicons, image_proxify) -}}
+{{ result_header(result, favicons) -}}
 {{- result_sub_header(result) -}}
 {% if result.iframe_src -%}
 <p class="altlink"><a class="btn-collapse collapsed media-loader disabled_if_nojs" data-target="#result-media-{{ index }}" data-btn-text-collapsed="{{ _('show media') }}" data-btn-text-not-collapsed="{{ _('hide media') }}">{{ icon_small('play') }} {{ _('show media') }}</a></p>
@@ -22,7 +22,7 @@
 {%- endif %}
 {% if result.audio_src -%}
 <div id="result-media-{{ index }}" class="audio-control">
-  <audio controls><source src="{{result.audio_src}}"></audio>
+  <audio controls><source src="{{result.audio_src | string }}"></audio>
 </div>
 {%- endif %}
 {{- result_footer(result) }}
